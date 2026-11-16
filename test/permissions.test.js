@@ -30,6 +30,10 @@ test('filesystem tools read and edit own files while rejecting traversal and sym
   }
   assert.equal(await readFile(join(other, 'private.txt'), 'utf8'), 'another account’s private data');
   await assert.rejects(new Files(profile).write('shortcut/new.txt', 'Outside write'));
+  await call('write', { path: '.pi/settings.json', content: '{}' });
+  for (const path of ['.pi/extensions/unsafe.js', '.pi/runtime/worker.json', '.pi/auth.json']) {
+    await assert.rejects(call('write', { path, content: 'unapproved' }), /managed by Clara/);
+  }
 });
 
 test('native Pi reload ignores personal executable configuration and preserves restricted tools', async t => {

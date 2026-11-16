@@ -70,7 +70,10 @@ test('a user subconscious reuses the guarded native session factory and its own 
   const { loadConfig } = await import(pathToFileURL(join(moduleRoot, 'config.js')));
   const { startService } = await import(pathToFileURL(join(moduleRoot, 'service.js')));
   const worker = JSON.parse(await readFile(context.workerConfig, 'utf8'));
-  const config = loadConfig(worker.subconsciousConfig);
+  const document = JSON.parse(await readFile(worker.subconsciousConfig, 'utf8'));
+  document.claraSubconscious.allowedTools = ['read', 'write', 'edit', 'ls'];
+  await writeFile(worker.subconsciousConfig, JSON.stringify(document));
+  const config = loadConfig(worker.subconsciousConfig, { agentDir: worker.agentDir, sessionFactoryModule: fileURLToPath(new URL('../src/worker.js', import.meta.url)) });
   const service = await startService(config);
   cleanup.push(() => service.close());
   assert.equal(service.coordinator.store.state.paused, true);
@@ -91,6 +94,7 @@ test('native model preferences survive a fresh worker runtime', async t => {
   const first = await (await runtimeFactory(config))({ sessionManager: pi.SessionManager.inMemory(config.workspace) });
   first.services.settingsManager.setDefaultModel('chosen-model');
   await first.services.settingsManager.flush();
+  assert.equal(JSON.parse(await readFile(join(context.workspace, '.pi/settings.json'), 'utf8')).defaultModel, 'chosen-model');
   await first.session.dispose();
   const second = await (await runtimeFactory(config))({ sessionManager: pi.SessionManager.inMemory(config.workspace) });
   t.after(() => second.session.dispose());

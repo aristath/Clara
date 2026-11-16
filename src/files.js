@@ -20,7 +20,9 @@ export class Files {
       try {
         const actual = await realpath(existing);
         if (!within(root, actual)) throw problem(403, 'This file points outside your profile.');
-        return join(actual, ...suffix.reverse());
+        const path = join(actual, ...suffix.reverse());
+        if (within(join(root, '.pi'), path) && path !== join(root, '.pi') && path !== join(root, '.pi/settings.json')) throw problem(403, 'This Pi runtime file is managed by Clara.');
+        return path;
       } catch (error) {
         if (!writing || error.code !== 'ENOENT' || existing === this.root) throw error;
         suffix.push(relative(dirname(existing), existing)); existing = dirname(existing);

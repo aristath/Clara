@@ -123,7 +123,7 @@ export async function createClara(input, dependencies = {}) {
       const image = path.match(/^\/services\/images\/jobs\/([a-zA-Z0-9_-]+)\/(image|video)$/);
       if (image && ['GET', 'HEAD'].includes(method)) {
         const context = await userContext(active.user);
-        const service = JSON.parse(await readFile(join(context.agentDir, 'image-workbench.json'), 'utf8'));
+        const service = (await profiles.settings(active.user)).imageWorkbench;
         const upstream = await fetch(service.baseUrl + `/api/jobs/${image[1]}/${image[2]}`, {
           method, headers: { Authorization: 'Bearer ' + service.token, ...(request.headers.range ? { Range: request.headers.range } : {}) },
           redirect: 'error', signal: AbortSignal.timeout(30000),

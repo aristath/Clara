@@ -30,9 +30,10 @@ administrator-supplied defaults. New accounts receive the approved generic
 `defaults/SOUL.md`, with `{{SOUL_PATH}}` replaced by their actual SOUL path.
 
 Users edit their SOUL and preferences at `/account`. Chats, uploads, media,
-memories and presence belong to their profile. Authentication, tool permissions,
-credentials and executable configuration live in administrator-owned storage
-under `<dataRoot>/shared/`, outside regular users' filesystem tools.
+memories and presence belong to their profile. Authentication and executable permissions are controlled by the administrator. Per-user runtime
+files live in the profile’s protected `.pi/` directory; authentication lives under
+`<dataRoot>/shared/`. Regular users may edit `.pi/settings.json`, but cannot edit
+protected runtime files or install extensions.
 
 `piDefaultsDir` points to ordinary Pi settings/model definitions managed by the
 administrator. Personal SOUL configuration is never inherited from that
@@ -49,16 +50,18 @@ extensions, spawn MCP commands or restore shell access. This is application
 enforcement; it does not hide files from an operating-system administrator or
 unrestricted administrator shell tools.
 
-The `users` configuration can bind existing personal storage to its owner,
-including an existing `soulPath`, `sessionRoot`, additional `sessionRoots`, `stateFile`, `mediaRoots` and
-integration configuration. Never point two users at the same private storage.
-No existing records are automatically copied, reassigned or deleted.
+The profile owns `SOUL.md`, `sessions/`, `uploads/`, `media/`, memory storage,
+`presence/`, `subconscious/`, and `chat-state.json`. The native agent directory is
+the same profile’s `.pi/`, so package state and model preferences stay with the user.
 
 ## Connected applications
 
-Presence and Songya receive private configuration files for the selected
-profile. Presence supports a direct journal `directory`; Songya uses its own
-store inside the profile and initializes it explicitly before the first read.
+Maintained packages read their options from the same `.pi/settings.json`:
+`presence`, `songya`, `imageWorkbench`, `claraSubconscious`, and `todos`. Pi merges
+shared defaults with these personal settings. Relative package paths resolve from
+the profile working directory. No per-package Pi configuration files are generated.
+Presence supports a direct journal `directory`; Songya uses a store inside the
+profile and initializes it explicitly before the first read.
 
 The existing subconscious package starts one worker for each enabled profile.
 Each uses its owner's files and the shared inference server. New profiles start
@@ -73,8 +76,8 @@ image/video links are served through Clara's authenticated `/services/images/`
 route. Existing public, unowned workbench media retains its public-link behavior.
 
 An optional `todoApp` configuration supplies `configPath`, `profilesDirectory`
-and `baseUrl`. The task app's own `profilesDirectory` must point to that same
-administrator-owned directory. Its existing process opens separate ordinary
+and `baseUrl`. The task app's `profilesDirectory` points to `<dataRoot>/users`; each
+profile's `todos` section supplies its token and own store location. Its existing process opens separate ordinary
 stores for the configured tokens; requests never select an arbitrary path.
 Pi uses its native MCP client and tool conversion with the trusted HTTP endpoint.
 

@@ -1,11 +1,9 @@
-import './warnings.js';
-import { readFile, mkdir, access, stat } from 'node:fs/promises';
-import { join, resolve, dirname } from 'node:path';
+import { readFile, mkdir, access } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pi, piInternal } from './pi.js';
 import { Files } from './files.js';
 import { personalSettings } from './profiles.js';
-import { expand } from './profiles.js';
 import { publishJSON } from './storage.js';
 import { remoteTools } from './mcp.js';
 
@@ -30,76 +28,20 @@ export function restrictedTools(root) {
   ];
 }
 
-// Only these local packages require explicit agentDir injection. Other packages
-// continue to load through Pi's native administrator-controlled package loader.
-const scopedPackages = new Set(['pi-presence', 'pi-songya', 'pi-image-workbench']);
 export async function runtimeFactory(config, { privateExtension } = {}) {
   const { FileSettingsStorage } = await piInternal('./core/settings-manager.js');
   const files = new Files(config.workspace);
   await mkdir(config.agentDir, { recursive: true, mode: 0o700 });
-  let defaults = {};
-  if (config.defaultsDir) defaults = JSON.parse(await readFile(join(config.defaultsDir, 'settings.json'), 'utf8'));
-  const sources = config.admin ? (config.packages.length ? config.packages : defaults.packages ?? []) : config.regularPackages;
-  const packageSources = [];
-  for (const source of sources) {
-    if (typeof source === 'string' && source.startsWith('npm:') && config.defaultsDir) {
-      const spec = source.slice(4), name = spec.match(/^(@[^/]+\/[^@]+|[^@]+)/)?.[0];
-      if (name) {
-        const installed = join(config.defaultsDir, 'npm/node_modules', name);
-        try {
-          const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
-          const version = spec.slice(name.length).replace(/^@/, '');
-          if (!version || manifest.version === version) { packageSources.push(installed); continue; }
-        } catch (error) { if (error.code !== 'ENOENT') throw error; }
-      }
-    }
-    packageSources.push(typeof source === 'string' && !source.startsWith('npm:') && !source.startsWith('git:') && !source.startsWith('https:') ?
-      source.startsWith('~/') ? expand(source) : resolve(config.defaultsDir ?? config.trusted, source) : source);
-  }
-  const factories = [], packages = [];
-  const warnings = [];
-  for (const source of packageSources) {
-    let name, manifest;
-    if (typeof source === 'string' && source.startsWith('/')) {
-      try { manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8')); name = manifest.name; }
-      catch (error) { if (error.code !== 'ENOENT') throw error; }
-    }
-    if (scopedPackages.has(name)) {
-      const extension = await import(pathToFileURL(join(source, manifest.pi.extensions[0])));
-      if (name === 'pi-songya') {
-        try {
-          const { invokeNative, loadConfig } = await import(pathToFileURL(join(source, 'src/client.ts')));
-          const configuration = await loadConfig(config.agentDir);
-          const receiptPath = join(config.agentDir, 'songya-store.json');
-          let receipt;
-          try { receipt = JSON.parse(await readFile(receiptPath, 'utf8')); }
-          catch (error) { if (error.code !== 'ENOENT') throw error; }
-          if (receipt?.store !== configuration.store) {
-            const reply = await invokeNative({ store: configuration.store, user: configuration.user, operation: 'initialize_store', roots: {}, args: {} });
-            if (reply.error) throw new Error(reply.error);
-            await publishJSON(receiptPath, { store: configuration.store });
-          }
-        } catch { warnings.push('Your memory store is temporarily unavailable. Existing memories have been preserved.'); }
-      }
-      factories.push(extension.createExtension({ agentDir: config.agentDir }));
-    } else packages.push(source);
-  }
-  let savedSettings = {};
-  try { savedSettings = JSON.parse(await readFile(join(config.agentDir, 'settings.json'), 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const selectedPackages = config.admin ? [...new Map([...packages, ...(savedSettings.packages ?? [])].map(source => [JSON.stringify(source), source])).values()] : packages;
-  const trustedSettings = { ...defaults, ...savedSettings, packages: selectedPackages, defaultProjectTrust: 'always',
-    ...(config.subconsciousConfig ? { claraSubconscious: { configPath: config.subconsciousConfig } } : {}) };
-  // Personal identity and data locations never inherit from another profile.
-  delete trustedSettings.modularSoul;
-  delete trustedSettings.sessionDir;
-  await publishJSON(join(config.agentDir, 'settings.json'), trustedSettings);
+  // Each worker process belongs to one profile; native packages and children
+  // use this directory for their private state. Preferences stay in one file.
+  process.env.PI_CODING_AGENT_DIR = config.agentDir;
+  const defaults = config.defaultsDir ? JSON.parse(await readFile(join(config.defaultsDir, 'settings.json'), 'utf8')) : {};
+  delete defaults.modularSoul;
+  const packages = config.admin ? config.packages.length ? config.packages : defaults.packages ?? [] : config.regularPackages;
   for (const name of ['models.json', 'auth.json']) {
     try { await access(join(config.agentDir, name)); }
     catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      // Models may be a shared administrator-managed definition. Credentials
-      // are copied only when explicitly configured for this profile.
       const source = name === 'models.json' ? config.modelsPath ?? (config.defaultsDir && join(config.defaultsDir, name)) : config.authPath;
       if (source) await publishJSON(join(config.agentDir, name), JSON.parse(await readFile(source, 'utf8')));
     }
@@ -109,22 +51,62 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
     const storage = new FileSettingsStorage(config.workspace, config.agentDir);
     const settingsManager = SettingsManager.fromStorage({
       withLock(scope, operation) {
-        storage.withLock(scope, raw => {
-          const safe = scope === 'project' && raw !== undefined ? JSON.stringify(personalSettings(JSON.parse(raw))) : raw;
-          return operation(safe);
+        storage.withLock('project', raw => {
+          const document = JSON.parse(raw ?? '{}');
+          const personal = personalSettings(document, config.admin);
+          const before = scope === 'global' ? { ...defaults, packages, ...personal } : personal;
+          const updated = operation(JSON.stringify(before));
+          if (updated === undefined) return;
+          const after = JSON.parse(updated);
+          for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+            if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
+            if (!config.admin && !Object.hasOwn(personalSettings({ [key]: after[key] }), key)) continue;
+            if (Object.hasOwn(after, key)) document[key] = after[key]; else delete document[key];
+          }
+          return JSON.stringify(document, null, 2) + '\n';
         });
       },
     }, { projectTrusted: true });
     const sanitize = async () => {
-      const soul = settingsManager.getSettings().modularSoul;
-      if (!config.admin && soul?.souls) for (const path of Object.values(soul.souls)) await files.path(path, true);
-      settingsManager.applyOverrides({ sessionDir: config.sessionRoot });
+      const settings = settingsManager.getSettings();
+      if (!config.admin) {
+        for (const path of Object.values(settings.modularSoul?.souls ?? {})) await files.path(path, true);
+        const paths = [settings.songya?.store, settings.songya?.config, ...Object.values(settings.songya?.roots ?? {}),
+          settings.presence?.directory, settings.imageWorkbench?.outputDir, settings.claraSubconscious?.dataDir];
+        for (const path of paths) if (path) await files.path(path, true);
+      }
+      settingsManager.applyOverrides({ sessionDir: config.sessionRoot,
+        ...(!config.admin ? { packages: config.regularPackages } : {}),
+        claraSubconscious: { ...settings.claraSubconscious, configPath: join(config.workspace, '.pi/settings.json'),
+          sessionFactoryModule: fileURLToPath(import.meta.url), agentDir: config.agentDir },
+      });
     };
     await sanitize();
-    // Pi's CLI initializes this in RPC mode too: extension UI uses the theme.
     initTheme(settingsManager.getTheme(), false);
     const nativeReload = settingsManager.reload.bind(settingsManager);
     settingsManager.reload = async () => { await nativeReload(); await sanitize(); };
+    const warnings = [];
+    // A fresh profile gets its first memory store once. Reads never recreate one.
+    const sourcePackages = settingsManager.getSettings().packages ?? [];
+    for (const source of sourcePackages) {
+      if (typeof source !== 'string' || !source.startsWith('/')) continue;
+      let manifest;
+      try { manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8')); }
+      catch { continue; }
+      if (manifest.name !== 'pi-songya') continue;
+      try {
+        const { invokeNative, loadConfig } = await import(pathToFileURL(join(source, 'src/client.ts')));
+        const memory = await loadConfig(config.agentDir, config.workspace, settingsManager.getSettings());
+        const receiptPath = join(config.agentDir, 'songya-store.json');
+        let receipt;
+        try { receipt = JSON.parse(await readFile(receiptPath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+        if (!receipt) {
+          const reply = await invokeNative({ store: memory.store, user: memory.user, operation: 'initialize_store', roots: {}, args: {} });
+          if (reply.error) throw new Error(reply.error);
+          await publishJSON(receiptPath, { store: memory.store });
+        }
+      } catch { warnings.push('Your memory store is temporarily unavailable. Existing memories have been preserved.'); }
+    }
     const mcpTools = new Set();
     const policy = extension => {
       extension.on('session_start', (_event, ctx) => { for (const warning of warnings) ctx.ui.notify(warning, 'warning'); });
@@ -142,19 +124,16 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
       extension.on('session_start', () => extension.setActiveTools(extension.getActiveTools().filter(name => allowed.has(name) || mcpTools.has(name))));
     };
     const loader = new DefaultResourceLoader({
-      // Discovery occurs in an administrator-owned directory. The native
-      // SettingsManager still reads the actual profile's .pi/settings.json.
       cwd: join(config.trusted, 'resources'), agentDir: config.agentDir, settingsManager,
       noContextFiles: !config.admin,
-      extensionFactories: [...factories, web, remoteTools(config.mcpServers ?? {}, mcpTools), ...(privateExtension ? [privateExtension] : []), policy],
+      extensionFactories: [web, remoteTools(config.mcpServers ?? {}, mcpTools), ...(privateExtension ? [privateExtension] : []), policy],
       disabledBuiltinExtensions: config.admin ? [] : ['mcp', 'codemode', 'tool-search', 'llama.cpp'],
     });
     await loader.reload({ resolveProjectTrust: async () => true });
     const modelRuntime = await ModelRuntime.create({ authPath: join(config.agentDir, 'auth.json'), modelsPath: join(config.agentDir, 'models.json') });
-    const customTools = config.admin ? undefined : restrictedTools(config.workspace);
     const created = await createAgentSession({ cwd: config.workspace, agentDir: config.agentDir, settingsManager, resourceLoader: loader, modelRuntime,
-      sessionManager, sessionStartEvent, customTools,
-      ...(config.admin ? {} : { excludeTools: ['bash', 'powershell', 'find', 'grep', 'codemode', 'tool_search'] }),
+      sessionManager, sessionStartEvent,
+      ...(config.admin ? {} : { customTools: restrictedTools(config.workspace), excludeTools: ['bash', 'powershell', 'find', 'grep', 'codemode', 'tool_search'] }),
     });
     if (!config.admin) created.session.executeBash = async () => { throw new Error('Shell access is disabled for this account.'); };
     return { ...created, services: { cwd: config.workspace, agentDir: config.agentDir, settingsManager, resourceLoader: loader, modelRuntime, diagnostics: [] }, diagnostics: [] };
@@ -162,7 +141,7 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
 }
 
 export async function createPrivateSession(options, { privateExtension } = {}) {
-  const config = JSON.parse(await readFile(join(dirname(options.agentDir), 'worker.json'), 'utf8'));
+  const config = JSON.parse(await readFile(join(options.agentDir, 'runtime', 'worker.json'), 'utf8'));
   const denied = new Set(['bash', 'powershell', 'find', 'grep', 'codemode', 'tool_search']);
   config.allowedTools = options.tools.filter(name => !denied.has(name));
   const factory = await runtimeFactory(config, { privateExtension });
