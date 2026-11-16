@@ -23,13 +23,25 @@ async function fixture(t) {
 }
 
 test('the native RPC worker starts and reloads using its profile configuration without inference', { timeout: 10000 }, async t => {
-  const { context, cleanup } = await fixture(t);
+  const { root, context, cleanup } = await fixture(t);
+  const extension = join(root, 'theme-extension');
+  await mkdir(extension);
+  await writeFile(join(extension, 'package.json'), JSON.stringify({ name: 'controlled-theme-extension', type: 'module', pi: { extensions: ['./index.js'] } }));
+  await writeFile(join(extension, 'index.js'), `export default pi => {
+    pi.on('session_start', (_event, ctx) => ctx.ui.setStatus('theme-started', ctx.ui.theme.fg('accent', 'ready')));
+  };`);
+  const config = JSON.parse(await readFile(context.workerConfig, 'utf8'));
+  config.regularPackages = [extension];
+  await writeFile(context.workerConfig, JSON.stringify(config));
   const child = spawn(process.execPath, [context.workerPath, context.workerConfig], { cwd: context.workspace, stdio: ['pipe', 'pipe', 'pipe'] });
   let diagnostics = ''; child.stderr.on('data', data => { diagnostics += data; });
   const requests = new Map(); let serial = 0;
+  const errors = [], themeStatuses = [];
   const lines = createInterface({ input: child.stdout });
   lines.on('line', line => {
     const event = JSON.parse(line);
+    if (event.type === 'extension_error') errors.push(event);
+    if (event.type === 'extension_ui_request' && event.statusKey === 'theme-started') themeStatuses.push(event);
     if (event.type !== 'response' || !requests.has(event.id)) return;
     const { resolve, reject, timer } = requests.get(event.id); clearTimeout(timer); requests.delete(event.id);
     if (event.success) resolve(event.data); else reject(new Error(event.error));
@@ -42,9 +54,13 @@ test('the native RPC worker starts and reloads using its profile configuration w
   });
   const state = await command('get_state');
   assert.equal(state.model.id, 'controlled');
+  assert.deepEqual(errors, []);
+  assert.equal(themeStatuses.length, 1, 'The themed extension must finish session_start.');
   const history = await command('get_entries'); assert.equal(history.entries.filter(entry => entry.type === 'message').length, 0);
   await command('prompt', { message: '/clara-web-reload' });
   assert.equal((await command('get_state')).model.id, 'controlled');
+  assert.deepEqual(errors, []);
+  assert.equal(themeStatuses.length, 2, 'The themed extension must finish session_start after reload.');
   assert.equal(diagnostics, '');
 });
 

@@ -8,7 +8,7 @@ import { expand } from './profiles.js';
 import { publishJSON } from './storage.js';
 import { remoteTools } from './mcp.js';
 
-const { SettingsManager, DefaultResourceLoader, ModelRuntime, SessionManager, createAgentSession,
+const { SettingsManager, DefaultResourceLoader, ModelRuntime, SessionManager, createAgentSession, initTheme,
   createAgentSessionRuntime, createReadToolDefinition, createWriteToolDefinition, createEditToolDefinition,
   createLsToolDefinition } = pi;
 
@@ -120,6 +120,8 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
       settingsManager.applyOverrides({ sessionDir: config.sessionRoot });
     };
     await sanitize();
+    // Pi's CLI initializes this in RPC mode too: extension UI uses the theme.
+    initTheme(settingsManager.getTheme(), false);
     const nativeReload = settingsManager.reload.bind(settingsManager);
     settingsManager.reload = async () => { await nativeReload(); await sanitize(); };
     const mcpTools = new Set();
