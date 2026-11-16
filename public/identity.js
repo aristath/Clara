@@ -1,0 +1,14 @@
+const link = document.createElement('a'); link.href = '/account'; link.textContent = 'Your account';
+document.querySelector('#open-inner-life')?.after(link);
+async function verify() {
+  try {
+    const response = await fetch('/api/auth/status');
+    if (!response.ok) return; // A network/storage outage must not erase login state.
+    const { user } = await response.json();
+    if (!user) location.replace('/login');
+    else if (user.id !== document.querySelector('meta[name="clara-user"]')?.content) location.reload();
+  } catch { /* Retain the current view during an outage. */ }
+}
+window.addEventListener('pageshow', verify);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void verify(); });
+setInterval(() => { if (!document.hidden) void verify(); }, 60_000);
