@@ -1,3 +1,4 @@
+import './warnings.js';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createClara } from './application.js';

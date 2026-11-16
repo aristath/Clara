@@ -1,3 +1,4 @@
+import './warnings.js';
 import { readFile, mkdir, access, stat } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
