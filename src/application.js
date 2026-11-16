@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { createApplication } from 'clara-chat/src/server.js';
 import { Accounts, cookieToken, sessionCookie, problem } from './accounts.js';
 import { Profiles, expand } from './profiles.js';
+import { createTasks } from './tasks.js';
 
 const publicDir = new URL('../public/', import.meta.url);
 const chatPublic = new URL('../public/', import.meta.resolve('clara-chat/src/server.js'));
@@ -25,6 +26,10 @@ export async function createClara(input, dependencies = {}) {
   const accounts = new Accounts(config.dataRoot, dependencies.auth);
   await accounts.initialize();
   const profiles = new Profiles(config), contexts = new Map();
+  let tasks;
+  try { tasks = await createTasks(config, accounts, profiles); }
+  catch (error) { console.error(`Scheduled tasks could not start: ${error.message}. Frontend chats remain available.`); }
+  if (tasks) config.foreground = tasks.gate;
   let app;
   const identity = request => accounts.authenticate(cookieToken(request));
   async function requireIdentity(request) {
@@ -154,5 +159,8 @@ export async function createClara(input, dependencies = {}) {
       return userContext(user);
     },
   }, dependencies);
-  return { ...app, accounts, profiles };
+  if (tasks) app.server.once('listening', () => tasks.start());
+  return { ...app, accounts, profiles, tasks,
+    async close() { await tasks?.close(); await app.close(); },
+  };
 }

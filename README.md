@@ -81,6 +81,23 @@ profile's `todos` section supplies its token and own store location. Its existin
 stores for the configured tokens; requests never select an arbitrary path.
 Pi uses its native MCP client and tool conversion with the trusted HTTP endpoint.
 
+## Scheduled tasks
+
+Each user's `tasks/` directory contains JS or TS task files with schedule headers.
+One scheduler in the Clara application serves every user. It runs one due task
+at a time and gives all frontend chats priority between calls. Inference runs
+through native Pi in the owner's profile, with that owner's SOUL and settings.
+
+The `scheduled-tasks` skill in `pi-clara-subconscious` documents the file format
+and provides generic examples. No personal tasks are installed by default.
+`tasks.tickMs` in the operator configuration defaults to 30000 milliseconds;
+`tasks.enabled: false` disables this scheduler. The installed subconscious package
+is selected through the existing `innerLife.subconsciousPackage` option when a
+nonstandard checkout location is used.
+
+The existing per-user subconscious coordinators handle chat-triggered reflections;
+they no longer start purposeless general conversations on a timer.
+
 ## Login persistence
 
 Browser sessions are stored durably and have no server-side inactivity timeout.

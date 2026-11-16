@@ -16,7 +16,7 @@ async function fixture(t) {
   const controlledSpawn = (binary, args, options) => spawn(binary, [wirePeer, ...args.slice(2)], {
     ...options, env: { ...options.env, PI_CODING_AGENT_DIR: options.cwd },
   });
-  const app = await createClara({ dataRoot: root, host: '127.0.0.1' }, { spawn: controlledSpawn });
+  const app = await createClara({ dataRoot: root, host: '127.0.0.1', tasks: { enabled: false } }, { spawn: controlledSpawn });
   app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
   const base = `http://127.0.0.1:${app.server.address().port}`;
   t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
@@ -79,6 +79,7 @@ test('setup, account editing and switching users work in the browser without lea
   await page.locator('#draft').fill('A private unsent draft');
   await page.goto(base + '/account');
   await page.getByLabel('SOUL document').waitFor();
+  await page.waitForFunction(() => document.querySelector('#soul-text')?.value.includes('A living document'));
   assert.match(await page.getByLabel('SOUL document').inputValue(), /A living document/);
   await page.getByLabel('SOUL document').fill('A personally edited SOUL');
   await page.getByRole('button', { name: 'Save SOUL', exact: true }).click();
@@ -96,6 +97,7 @@ test('setup, account editing and switching users work in the browser without lea
   await page.waitForFunction(() => document.querySelector('#connection')?.textContent === 'Connected');
   assert.equal(await page.locator('#draft').inputValue(), '');
   await page.goto(base + '/account');
+  await page.waitForFunction(() => document.querySelector('#soul-text')?.value.includes('A living document'));
   assert.match(await page.getByLabel('SOUL document').inputValue(), /A living document/);
   assert.equal(await page.locator('#administration').isVisible(), false);
   assert.deepEqual(errors, []);

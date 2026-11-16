@@ -77,7 +77,7 @@ test('a user subconscious reuses the guarded native session factory and its own 
   const service = await startService(config);
   cleanup.push(() => service.close());
   assert.equal(service.coordinator.store.state.paused, true);
-  const row = service.coordinator.store.row('general');
+  const row = service.coordinator.store.reflect('Synthetic thought.', { file: join(context.workspace, 'source.jsonl'), sessionId: 'synthetic-source', callId: 'synthetic-call', context: [] }, 'synthetic-reflection');
   const session = await service.coordinator.sessions.open(row);
   assert.equal(session.getActiveToolNames().includes('bash'), false);
   assert.equal(session.sessionManager.getCwd(), context.workspace);

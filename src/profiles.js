@@ -41,7 +41,7 @@ export class Profiles {
       }
       await mkdir(workspace, { recursive: true, mode: 0o700 });
       const guard = new Files(workspace);
-      for (const directory of ['.pi', 'sessions', 'media', 'uploads']) {
+      for (const directory of ['.pi', 'sessions', 'media', 'uploads', 'tasks']) {
         await mkdir(await guard.path(directory, true), { recursive: true, mode: 0o700 });
       }
       await mkdir(trusted, { recursive: true, mode: 0o700 });
