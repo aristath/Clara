@@ -7,6 +7,8 @@ import { Settings } from '../src/settings.js';
 import { Profiles } from '../src/profiles.js';
 import { createClara } from '../src/application.js';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 
 async function fixture(t) {
   const root=await mkdtemp(join(tmpdir(),'clara-settings-'));
@@ -35,6 +37,13 @@ test('settings enforce roles, reject stale saves and preserve unrelated configur
   await settings.save(member,{personal:{defaultThinkingLevel:'low',imageWorkbench:{characterId:'synthetic'}}});
   state=await settings.view(member);assert.equal(state.shared,undefined);assert.equal(state.application,undefined);
   assert.equal(state.personal.defaultThinkingLevel,'low');assert.equal(state.personal.imageWorkbench.characterId,'synthetic');
+  await writeFile(join(config.piDefaultsDir,'auth.json'),JSON.stringify({fixture:{type:'api_key',key:'synthetic'}}));
+  assert((await settings.advanced(owner)).files.some(file=>file.id==='defaults:auth.json'));
+  settings.context=async()=>({hub:{ready:async()=>({command:async()=>{}})}});
+  const tools=await settings.tools(owner,'member');
+  const first=await settings.servers(owner,'member',{hash:tools.hash,mcpServers:{demo:{url:'https://example.invalid/mcp'}}});
+  const second=await settings.servers(owner,'member',{hash:first.hash,mcpServers:{demo:{url:'https://example.invalid/mcp',description:'Updated'}}});
+  assert.notEqual(first.hash,second.hash);
 });
 
 test('SOUL source round trips preserve headers and tasks are validated without executing their code',async t=>{
@@ -66,4 +75,22 @@ test('settings reload waits for accepted chat work before applying changes',asyn
   chat.state.busy=false;
   for(let i=0;i<100&&!reloaded;i++)await delay(10);
   assert.equal(reloaded,1);assert.equal(chat.closing,true);
+});
+
+test('audio preference saves retain native revisions and use focus leases instead of persistent recording',async t=>{
+  const {config,owner,settings}=await fixture(t);
+  let preferences={revision:1,inputs:['synthetic-microphone'],outputs:['synthetic-speaker'],listening:{enabled:false,mode:'wake'}},writes=0;
+  const server=createServer(async(req,res)=>{
+    assert.equal(req.url,'/api/settings');
+    let raw='';for await(const chunk of req)raw+=chunk;
+    const next=JSON.parse(raw);assert.equal(next.revision,preferences.revision);assert.equal(next.listening.enabled,false);
+    preferences={...next,revision:next.revision+1};writes++;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(preferences));
+  });
+  server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const shared=await settings.shared();shared.claraAudio={baseUrl:'http://127.0.0.1:'+server.address().port,token:'fixture'};
+  await writeFile(join(config.piDefaultsDir,'settings.json'),JSON.stringify(shared));
+  const first=await settings.audio(owner,{settings:{...preferences,listening:{enabled:true,mode:'wake'}},autoPlay:false});
+  assert.equal(first.settings.listening.enabled,true);assert.equal(first.settings.revision,2);
+  await settings.audio(owner,{settings:first.settings,autoPlay:false});assert.equal(writes,2);
+  assert.equal((await settings.shared()).claraAudio.listeningEnabled,true);
 });

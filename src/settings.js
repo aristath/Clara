@@ -99,7 +99,8 @@ export class Settings {
     }
     const document=await readJSON(path,{mcpServers:{}});
     if(input.hash!==hash(JSON.stringify(document)))throw problem(409,'MCP connections changed. Reload before saving.');
-    await publishJSON(path,{...document,mcpServers:value});this.pending=true;this.changed();return {saved:true};
+    const saved={...document,mcpServers:value};
+    await publishJSON(path,saved);this.pending=true;this.changed();return {saved:true,hash:hash(JSON.stringify(saved))};
   }
   async audio(user,input){
     if(input)return this.write(()=>this.saveAudio(user,input));
@@ -110,9 +111,9 @@ export class Settings {
   async saveAudio(user,input){
       admin(user);const shared=await this.shared(),config=shared.claraAudio;
       const next={...input.settings,listening:{...input.settings?.listening,enabled:false}};
-      await audioRequest(config,'settings','PUT',next);
+      const settings=await audioRequest(config,'settings','PUT',next);
       shared.claraAudio={...config,autoPlay:input.autoPlay===true,listeningEnabled:input.settings?.listening?.enabled===true};
-      await publishJSON(sharedSettingsPath(this.config),shared);this.pending=true;this.changed();return {saved:true};
+      await publishJSON(sharedSettingsPath(this.config),shared);this.pending=true;this.changed();return {saved:true,settings:{...settings,listening:{...settings.listening,enabled:shared.claraAudio.listeningEnabled}}};
   }
   async audioHTTP(req,res,url,user,body){
     admin(user);const config=(await this.shared()).claraAudio;
@@ -159,7 +160,7 @@ export class Settings {
   }
   async configFiles(){
     const files=[{id:'application',label:'Clara',path:this.config.configPath},{id:'shared',label:'Shared Pi settings',path:sharedSettingsPath(this.config)}];
-    const native=['models.json','mcp.json','mcp-adapter.json','web-search.json','pi-goal.json','pi-lens.json','intercom/config.json'];
+    const native=['models.json','auth.json','mcp.json','mcp-auth.json','mcp-adapter.json','web-search.json','pi-goal.json','pi-lens.json','intercom/config.json'];
     const roots=[{id:'defaults',label:'Shared Pi',path:sharedDirectory(this.config)}];
     for(const user of await this.users()){
       const path=join(this.profiles.folder(user.id),'.pi');
