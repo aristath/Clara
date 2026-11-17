@@ -7,6 +7,7 @@ import { createApplication } from 'clara-chat/src/server.js';
 import { Accounts, cookieToken, sessionCookie, problem } from './accounts.js';
 import { Profiles, expand } from './profiles.js';
 import { createTasks } from './tasks.js';
+import { MediaLibrary } from './media-library.js';
 import { subconsciousEnabled, subconsciousClient, stopSubconscious } from './modules.js';
 
 const publicDir = new URL('../public/', import.meta.url);
@@ -64,12 +65,14 @@ export async function createClara(input, dependencies = {}) {
     if (context.integrationWarning) contexts.delete(key);
     return context;
   }
+  const media = new MediaLibrary(profiles, userContext);
   const fileAssets = new Map([
     ['/account.css', ['account.css', 'text/css']], ['/auth.js', ['auth.js', 'text/javascript']],
     ['/account.js', ['account.js', 'text/javascript']], ['/identity.js', ['identity.js', 'text/javascript']],
+    ['/media-library.css', ['media-library.css', 'text/css']], ['/media-library.js', ['media-library.js', 'text/javascript']],
   ]);
   async function html(response, name) {
-    response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     response.end(await readFile(new URL(name, publicDir), 'utf8'));
   }
@@ -111,11 +114,13 @@ export async function createClara(input, dependencies = {}) {
         if (active) redirect(response, '/'); else await html(response, 'login.html'); return true;
       }
       if (!active) {
-        if (method === 'GET' && (path === '/' || path === '/account')) redirect(response, '/login');
+        if (method === 'GET' && ['/', '/account', '/media'].includes(path)) redirect(response, '/login');
         else json(response, 401, { error: 'Sign in to Clara.' });
         return true;
       }
       response.setHeader('Set-Cookie', sessionCookie(request, cookieToken(request)));
+      if (path === '/media' && method === 'GET') { await html(response, 'media-library.html'); return true; }
+      if (path.startsWith('/api/media') && await media.handle(request, response, url, active.user, body)) return true;
       if (path.startsWith('/inner-life/subconscious') && !subconsciousEnabled(config)) {
         json(response, 409, { error: 'The subconscious module is disabled in Clara configuration.' }); return true;
       }

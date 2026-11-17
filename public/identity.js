@@ -1,5 +1,7 @@
 const link = document.createElement('a'); link.href = '/account'; link.textContent = 'Your account';
 document.querySelector('#open-inner-life')?.after(link);
+const media = document.createElement('a'); media.href = '/media'; media.textContent = 'Media library'; media.id = 'open-media-library';
+document.querySelector('#open-inner-life')?.before(media);
 async function verify() {
   try {
     const response = await fetch('/api/auth/status');

@@ -65,6 +65,23 @@ The profile owns `SOUL.md`, `sessions/`, `uploads/`, `media/`, memory storage,
 `presence/`, `subconscious/`, and `chat-state.json`. The native agent directory is
 the same profile’s `.pi/`, so package state and model preferences stay with the user.
 
+## Media library
+
+Open **Media library** from the chat menu, or visit `/media`. Browse, search,
+preview, download, upload and label your files, or delete selected files.
+Images and videos can be created through Image Workbench without opening a chat;
+unfinished creations show progress and cancellation controls. Published Workbench
+outputs can be regenerated with a new seed.
+
+The library reads `media/` and `uploads/` inside the signed-in user's profile.
+Workbench owns its published files and job records; previews never import or copy
+files. Library filenames, descriptions, people and tags live in the profile's
+`media-library.json`. Renaming a library entry changes its display name and download
+filename, preserving saved file paths. Deletion removes the original file;
+Workbench outputs are deleted through Workbench's existing cleanup API.
+The preview shows the resolved generator request as JSON, without the source-code
+and configuration archive.
+
 ## Package settings
 
 The custom repositories live under `packages/`. `apps/clara-chat/` contains the
