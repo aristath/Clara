@@ -88,7 +88,7 @@ One scheduler in the Clara application serves every user. It runs one due task
 at a time and gives all frontend chats priority between calls. Inference runs
 through native Pi in the owner's profile, with that owner's SOUL and settings.
 
-The `scheduled-tasks` skill in `pi-clara-subconscious` documents the file format
+The `scheduled-tasks` skill in `pi-subconscious` documents the file format
 and provides generic examples. No personal tasks are installed by default.
 `tasks.tickMs` in the operator configuration defaults to 30000 milliseconds;
 `tasks.enabled: false` disables this scheduler. The installed subconscious package

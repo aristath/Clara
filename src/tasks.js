@@ -5,7 +5,7 @@ import { expand } from './profiles.js';
 
 export async function createTasks(config, accounts, profiles) {
   if (config.tasks?.enabled === false) return;
-  const source = expand(config.innerLife?.subconsciousPackage ?? join(homedir(), '.local/share/pi-packages/pi-clara-subconscious'));
+  const source = expand(config.innerLife?.subconsciousPackage ?? join(homedir(), '.local/share/pi-packages/pi-subconscious'));
   const { TaskScheduler } = await import(pathToFileURL(join(source, 'src/tasks.js')));
   const { runTask } = await import(pathToFileURL(join(source, 'src/task-runner.js')));
   const scheduler = new TaskScheduler({
