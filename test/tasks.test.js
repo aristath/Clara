@@ -10,7 +10,7 @@ import { Profiles } from '../src/profiles.js';
 import { TaskScheduler } from '../packages/pi-subconscious/src/tasks.js';
 import { runTask } from '../packages/pi-subconscious/src/task-runner.js';
 
-test('native task workers use each owner’s SOUL, model and permissions, with fresh or continuing sessions', { timeout: 30000 }, async t => {
+test('native task workers use each owner’s SOUL and permissions with the shared model, with fresh or continuing sessions', { timeout: 30000 }, async t => {
   const root=await mkdtemp(join(tmpdir(),'clara-native-tasks-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const defaults=join(root,'defaults'), provider=join(root,'provider');
@@ -75,7 +75,7 @@ test('native task workers use each owner’s SOUL, model and permissions, with f
     const rows=(await readFile(join(user.folder,'tasks/observed.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));
     assert.deepEqual(rows.map(row=>row.users),user.id==='alpha'?[1,2,1]:[1,2]);
     for(const row of rows){
-      assert.equal(row.model,user.id);assert(row.system.includes('SOUL_MARKER_'+user.id.toUpperCase()));
+      assert.equal(row.model,'alpha');assert(row.system.includes('SOUL_MARKER_'+user.id.toUpperCase()));
       assert(!row.system.includes('SOUL_MARKER_'+(user.id==='alpha'?'BETA':'ALPHA')));
       assert.equal(row.tools.includes('bash'),user.admin);
     }

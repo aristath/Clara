@@ -45,8 +45,6 @@ document.querySelector('#logout').addEventListener('click', async () => {
   try { await api('/api/auth/logout', 'POST', {}); location.replace('/login'); }
   catch (error) { document.querySelector('#message').textContent = error.message; }
 });
-bindForm('#soul', async form => { await api('/api/profile/soul', 'PUT', { text: form.elements.text.value }); return 'SOUL saved.'; });
-bindForm('#settings', async form => { await api('/api/profile/settings', 'PUT', JSON.parse(form.elements.settings.value)); return 'Settings saved. Use /reload in an idle chat to apply them.'; });
 bindForm('#create-account', async form => {
   const input = Object.fromEntries(new FormData(form));
   await api('/api/accounts', 'POST', { ...input, admin: input.role === 'admin' });
@@ -57,9 +55,6 @@ try {
   if (!user) location.replace('/login');
   else {
     document.querySelector('#identity').textContent = user.label;
-    const [soul, settings] = await Promise.all([api('/api/profile/soul'), api('/api/profile/settings')]);
-    document.querySelector('#soul-text').value = soul.text ?? '';
-    document.querySelector('#settings-text').value = JSON.stringify(settings.settings, null, 2);
     if (user.admin) { document.querySelector('#administration').hidden = false; await accounts(); }
   }
 } catch (error) { document.querySelector('#message').textContent = error.message; }

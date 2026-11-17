@@ -1,9 +1,10 @@
 import { McpClient, StreamableHttpTransport, createMcpToolName, mcpNamespace } from '@earendil-works/pi-mcp';
 import { piInternal } from './pi.js';
+import { toolAllowed } from './preferences.js';
 
 // Reuse Pi's MCP transport and tool conversion, with only administrator-bound
 // HTTP endpoints. No discovery or executable configuration from user folders.
-export function remoteTools(servers, permitted) {
+export function remoteTools(servers, permitted, exposure = {}, permissions) {
   return api => {
     const clients = new Map();
     api.on('session_shutdown', async () => {
@@ -29,9 +30,10 @@ export function remoteTools(servers, permitted) {
           const client = await connect();
           for (const tool of await client.listTools({ timeoutMs: 2000 })) {
             const toolName = createMcpToolName(name, tool.name);
+            if(!toolAllowed(permissions,toolName))continue;
             permitted.add(toolName);
             api.registerTool(createMcpToolDefinition({ server: name, tool, name: toolName,
-              exposure: 'direct', namespace: { name: mcpNamespace(name), aliases: [name], instructions: client.instructions },
+              exposure: exposure[toolName] === 'deferred' ? 'deferred' : 'direct', namespace: { name: mcpNamespace(name), aliases: [name], instructions: client.instructions },
               timeoutMs: 30000, getClient: connect,
             }));
           }

@@ -101,6 +101,7 @@ export class Profiles {
       ...(overrides.worker?.modelsPath ? { modelsPath: expand(overrides.worker.modelsPath) } : {}),
       ...(overrides.worker?.allowedTools ? { allowedTools: overrides.worker.allowedTools } : {}),
     };
+    worker.modules.audio = {enabled:user.admin && this.config.modules?.audio?.enabled===true};
     await mkdir(worker.agentDir, { recursive: true, mode: 0o700 });
     await mkdir(join(trusted, 'resources'), { recursive: true, mode: 0o700 });
     // Packages and the web UI read this same ordinary Pi configuration file.
@@ -161,6 +162,7 @@ export class Profiles {
     };
     return {
       ...this.config, modules: worker.modules, contextKey: `${user.id}:${user.admin ? 'admin' : 'user'}`, workspace,
+      sendMode: this.config.piDefaultsDir ? (await this.json(join(expand(this.config.piDefaultsDir),'settings.json'),{})).clara?.sendMode ?? 'followUp' : 'followUp',
       agentDir: worker.agentDir, sessionRoot, sessionRoots, stateFile, uploadDir: join(workspace, 'uploads'),
       lockWorkspace: true, validateSessionPath, validateFile,
       workerPath: fileURLToPath(new URL('./worker.js', import.meta.url)), workerConfig: runtimePath,

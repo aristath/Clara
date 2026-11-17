@@ -9,27 +9,33 @@
   "scripts": {
     "start": "node src/main.js",
     "test": "node --test test/*.test.js",
-    "build": "npm --prefix packages/pi-session-archive run build && npm --prefix packages/pi-songya run build"
+    "build": "esbuild ui/editor.js --bundle --format=esm --minify --outfile=public/editor.js && npm --prefix packages/pi-session-archive run build && npm --prefix packages/pi-songya run build"
   },
   "dependencies": {
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-markdown": "6.5.2",
     "@earendil-works/pi-coding-agent": "1.5.2",
     "@earendil-works/pi-mcp": "1.5.2",
     "clara-chat": "file:apps/clara-chat",
-    "pi-subconscious": "file:packages/pi-subconscious",
-    "pi-modular-soul": "file:packages/pi-modular-soul",
-    "pi-songya": "file:packages/pi-songya",
-    "pi-presence": "file:packages/pi-presence",
-    "pi-message-time": "file:packages/pi-message-time",
-    "pi-scratchpad": "file:packages/pi-scratchpad",
-    "pi-notebooks": "file:packages/pi-notebooks",
-    "pi-session-archive": "file:packages/pi-session-archive",
+    "codemirror": "6.0.2",
+    "pi-clara-ui": "file:apps/clara-chat/packages/pi-clara-ui",
     "pi-image-workbench": "file:packages/pi-image-workbench",
-    "pi-clara-ui": "file:apps/clara-chat/packages/pi-clara-ui"
+    "pi-message-time": "file:packages/pi-message-time",
+    "pi-modular-soul": "file:packages/pi-modular-soul",
+    "pi-notebooks": "file:packages/pi-notebooks",
+    "pi-presence": "file:packages/pi-presence",
+    "pi-scratchpad": "file:packages/pi-scratchpad",
+    "pi-session-archive": "file:packages/pi-session-archive",
+    "pi-songya": "file:packages/pi-songya",
+    "pi-subconscious": "file:packages/pi-subconscious",
+    "yaml": "2.9.0"
   },
   "devDependencies": {
+    "@types/node": "25.6.0",
+    "esbuild": "0.28.1",
     "playwright-core": "1.60.0",
-    "ws": "8.23.0",
     "typescript": "6.0.3",
-    "@types/node": "25.6.0"
+    "ws": "8.23.0"
   }
 }

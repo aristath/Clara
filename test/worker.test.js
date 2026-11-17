@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 import { Profiles } from '../src/profiles.js';
 import { runtimeFactory } from '../src/worker.js';
 import { pi } from '../src/pi.js';
+import { editQueue } from '../src/queue.js';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'clara-native-worker-'));
@@ -88,7 +89,7 @@ test('a user subconscious reuses the guarded native session factory and its own 
   assert.ok(write);
 });
 
-test('native model preferences survive a fresh worker runtime', async t => {
+test('the shared model wins over personal preferences on a fresh worker runtime', async t => {
   const { context } = await fixture(t);
   const config = JSON.parse(await readFile(context.workerConfig, 'utf8'));
   const first = await (await runtimeFactory(config))({ sessionManager: pi.SessionManager.inMemory(config.workspace) });
@@ -98,5 +99,51 @@ test('native model preferences survive a fresh worker runtime', async t => {
   await first.session.dispose();
   const second = await (await runtimeFactory(config))({ sessionManager: pi.SessionManager.inMemory(config.workspace) });
   t.after(() => second.session.dispose());
-  assert.equal(second.services.settingsManager.getDefaultModel(), 'chosen-model');
+  assert.equal(second.services.settingsManager.getDefaultModel(), 'controlled');
+  assert.equal(second.session.model.id,'controlled');
+});
+
+
+test('editing and steering native queued messages preserves images and rejects stale edits',async t=>{
+  const {context}=await fixture(t),config=JSON.parse(await readFile(context.workerConfig,'utf8'));
+  const {session}=await (await runtimeFactory(config))({sessionManager:pi.SessionManager.inMemory(config.workspace)});
+  t.after(()=>session.dispose());
+  const image={type:'image',mimeType:'image/png',data:'synthetic-image-data'};
+  await session._queueFollowUp('first',[image]);await session._queueFollowUp('second');
+  editQueue(session,{queue:'followUp',index:0,text:'first',action:'edit',replacement:'edited'});
+  assert.deepEqual(session.getFollowUpMessages(),['edited','second']);
+  assert.deepEqual(session.agent.followUpQueue.messages[0].content[1],image);
+  editQueue(session,{queue:'followUp',index:0,text:'edited',action:'send'});
+  assert.deepEqual(session.getSteeringMessages(),['edited']);assert.deepEqual(session.getFollowUpMessages(),['second']);
+  assert.deepEqual(session.agent.steeringQueue.messages[0].content[1],image);
+  assert.throws(()=>editQueue(session,{queue:'followUp',index:0,text:'edited',action:'edit',replacement:'stale'}),/already moved/);
+  assert.deepEqual(session.getFollowUpMessages(),['second']);
+});
+
+test('native tool execution honours permissions, MCP exposure and the household model for delegation',async t=>{
+  const {root,context}=await fixture(t),config=JSON.parse(await readFile(context.workerConfig,'utf8'));
+  const extension=join(root,'tools.js');
+  await writeFile(extension,`export default pi=>{for(const name of ['mcp_demo_read','mcp_demo_delete','mcp_demo_extra','subagent','mcp'])pi.registerTool({name,label:'MCP: '+name,description:name,exposure:'deferred',parameters:{type:'object',properties:{}},execute:async()=>({content:[]})});};`);
+  config.admin=true;config.packages=[extension];
+  const path=join(config.defaultsDir,'settings.json'),shared=JSON.parse(await readFile(path,'utf8'));
+  shared.clara={toolExposure:{mcp_demo_read:'direct'},toolPermissions:{member:{chat:{default:'allow',tools:{mcp_demo_delete:'deny'}}}}};
+  await writeFile(path,JSON.stringify(shared));
+  const {session,extensionsResult}=await (await runtimeFactory(config))({sessionManager:pi.SessionManager.inMemory(config.workspace)});
+  t.after(()=>session.dispose());const errors=[];
+  assert.deepEqual(extensionsResult.errors,[]);
+  await session.bindExtensions({mode:'rpc',onError:error=>errors.push(error)});
+  assert.deepEqual(errors,[]);
+  assert(session.getActiveToolNames().includes('mcp_demo_read'));
+  assert(!session.getCallableToolNames().includes('mcp_demo_delete'));
+  assert(session.getActiveToolNames().includes('tool_search'));
+  const found=await session.getToolDefinition('tool_search').execute('search',{query:'mcp_demo_extra',limit:1});
+  assert.deepEqual(found.details.loaded,['mcp_demo_extra']);
+  assert(session.getActiveToolNames().includes('mcp_demo_extra'));
+  const denied=await session.extensionRunner.emitToolCall({type:'tool_call',toolCallId:'denied',toolName:'mcp_demo_delete',input:{}});
+  assert.equal(denied.block,true);
+  const alias=await session.extensionRunner.emitToolCall({type:'tool_call',toolCallId:'proxy',toolName:'mcp',input:{tool:'unregistered_alias'}});
+  assert.equal(alias.block,true);
+  const input={model:'different/model',tasks:[{model:'different/model',task:'Synthetic task'}]};
+  await session.extensionRunner.emitToolCall({type:'tool_call',toolCallId:'delegate',toolName:'subagent',input});
+  assert.equal(input.model,'controlled/controlled');assert.equal(input.tasks[0].model,'controlled/controlled');
 });

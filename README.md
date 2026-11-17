@@ -38,7 +38,8 @@ live in `.pi/settings.json`; Pi's native settings manager merges these with
 administrator-supplied defaults. New accounts receive the approved generic
 `defaults/SOUL.md`, with `{{SOUL_PATH}}` replaced by their actual SOUL path.
 
-Users edit their SOUL and preferences at `/account`. Chats, uploads, media,
+Users edit their SOUL and preferences at `/settings`. Account and login management
+remain at `/account`. Chats, uploads, media,
 memories and presence belong to their profile. Authentication and executable permissions are controlled by the administrator. Per-user runtime
 files live in the profile’s protected `.pi/` directory; authentication lives under
 `<dataRoot>/shared/`. Regular users may edit `.pi/settings.json`, but cannot edit
@@ -104,7 +105,8 @@ Each module uses `modules.<name>.enabled` in the administrator configuration:
 | `claraUi` | `pi-clara-ui` inside `clara-chat` |
 | `subconscious` | `pi-subconscious` |
 
-Absent or false disables a module. Restart Clara after changing activation.
+Absent or false disables a module. Settings changes apply automatically after
+accepted work finishes.
 Disabling presence also disables its inspector; disabling session archive rejects
 archive/unarchive actions while retaining saved archive metadata and chats.
 Regular accounts still require the package in the administrator's
@@ -118,6 +120,34 @@ shared defaults with these personal settings. Relative package paths resolve fro
 the profile working directory. No per-package Pi configuration files are generated.
 Presence supports a direct journal `directory`; Songya uses a store inside the
 profile and initializes it explicitly before the first read.
+
+## Settings
+
+The administrator manages household preferences at `/settings`: the shared
+model, native Pi compaction/retries, timezone, recall, presence count, MCP tool
+permissions/exposure and module activation. Each user keeps their own thinking
+level, single SOUL document and default image character. Advanced edits the
+existing Clara/Pi JSON files; third-party extensions retain their native formats.
+
+Household extension preferences live in `piDefaultsDir/settings.json`. The
+`clara` key contains `sendMode` (`followUp` by default, or `steer`),
+`toolExposure` (tool name to `direct`/`deferred`) and `toolPermissions` (user ID,
+then `chat`/`subconscious`, each with `default` and a `tools` map of `allow`/`deny`).
+Permissions cannot grant capabilities unavailable to that account or bypass
+the subconscious package's shell and delegation restrictions.
+
+Audio uses the existing audio app. Enable `modules.audio.enabled` in Clara and
+configure `claraAudio` in shared Pi settings with `baseUrl` and `token` from that
+app. Optional `editorUrl`, `autoPlay` (default true) and `listeningEnabled` control
+the link and delivery. Only the administrator gets its tools and controls.
+Listening uses the audio app's focus lease and targets the currently viewed chat;
+it does not keep recording when no chat has focus. The audio app must have
+physical audio enabled before playback/listening can work.
+
+The Subconscious settings editor modifies the existing task files and headers.
+It never imports or runs task code on save. Inner life retains its inspectors
+and presence journal management. Companion app catalogue editors remain in
+their own apps.
 
 ## Subconscious module
 

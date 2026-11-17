@@ -8,6 +8,8 @@ import { Accounts, cookieToken, sessionCookie, problem } from './accounts.js';
 import { Profiles, expand } from './profiles.js';
 import { createTasks } from './tasks.js';
 import { MediaLibrary } from './media-library.js';
+import { Settings } from './settings.js';
+import { sharedDirectory } from './preferences.js';
 import { subconsciousEnabled, subconsciousClient, stopSubconscious } from './modules.js';
 
 const publicDir = new URL('../public/', import.meta.url);
@@ -25,6 +27,8 @@ export async function body(request, form = false) {
 export async function createClara(input, dependencies = {}) {
   const config = { ...input, dataRoot: expand(input.dataRoot ?? '~/.clara'),
     defaultSoul: input.defaultSoul ?? fileURLToPath(new URL('../defaults/SOUL.md', import.meta.url)) };
+  config.piDefaultsDir = sharedDirectory(config);
+  config.configPath = input.configPath ?? join(config.dataRoot,'config.json');
   const accounts = new Accounts(config.dataRoot, dependencies.auth);
   await accounts.initialize();
   const profiles = new Profiles(config), contexts = new Map();
@@ -66,13 +70,34 @@ export async function createClara(input, dependencies = {}) {
     return context;
   }
   const media = new MediaLibrary(profiles, userContext);
+  let reloadTimer;
+  const settings = new Settings(config,profiles,accounts,() => {
+    if(reloadTimer)return;
+    const apply = async () => {
+      reloadTimer=undefined;
+      try {
+        const hubs=[...app.contexts.values()].map(c=>c.hub);
+        const busy=()=>hubs.some(h=>[...h.workers].some(c=>c.state.busy||c.state.compacting||c.booting||c.starting||c.submissions.size||Object.values(c.state.queue??{}).some(q=>q?.length)||Object.values(c.state.dialogs??{}).some(d=>!d.answer)));
+        let privateBusy=false;
+        for(const client of subconsciousClients.values())try{const status=await client.call('status');if(status.active||status.conversations?.some(row=>row.inProgress))privateBusy=true;}catch(e){if(!['ENOENT','ECONNREFUSED'].includes(e.code))throw e;}
+        if(busy()||privateBusy||tasks?.running){reloadTimer=setTimeout(apply,500);return;}
+        if(input.onReload)for(const hub of hubs){hub.closing=true;for(const chat of hub.workers)chat.closing=true;}
+        await input.onReload?.();settings.pending=false;
+      }catch(error){console.error('Settings reload: '+error.message);reloadTimer=setTimeout(apply,1000);}
+    };
+    reloadTimer=setTimeout(apply,500);
+  });
   const fileAssets = new Map([
     ['/account.css', ['account.css', 'text/css']], ['/auth.js', ['auth.js', 'text/javascript']],
     ['/account.js', ['account.js', 'text/javascript']], ['/identity.js', ['identity.js', 'text/javascript']],
     ['/media-library.css', ['media-library.css', 'text/css']], ['/media-library.js', ['media-library.js', 'text/javascript']],
+    ['/settings.js',['settings.js','text/javascript']], ['/settings.css',['settings.css','text/css']],
+    ['/editor.js',['editor.js','text/javascript']],
+    ['/voice.js',['voice.js','text/javascript']],
   ]);
   async function html(response, name) {
     response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    if(name==='settings.html')response.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     response.end(await readFile(new URL(name, publicDir), 'utf8'));
   }
@@ -114,12 +139,14 @@ export async function createClara(input, dependencies = {}) {
         if (active) redirect(response, '/'); else await html(response, 'login.html'); return true;
       }
       if (!active) {
-        if (method === 'GET' && ['/', '/account', '/media'].includes(path)) redirect(response, '/login');
+        if (method === 'GET' && (['/', '/account', '/media'].includes(path)||path.startsWith('/settings'))) redirect(response, '/login');
         else json(response, 401, { error: 'Sign in to Clara.' });
         return true;
       }
       response.setHeader('Set-Cookie', sessionCookie(request, cookieToken(request)));
-      if (path === '/media' && method === 'GET') { await html(response, 'media-library.html'); return true; }
+      if(path==='/settings'||path.startsWith('/settings/')){await html(response,'settings.html');return true;}
+      if(await settings.handle(request,response,url,active.user,body))return true;
+      if (path === '/media' && method === 'GET'&&!url.searchParams.has('source')) { await html(response, 'media-library.html'); return true; }
       if (path.startsWith('/api/media') && await media.handle(request, response, url, active.user, body)) return true;
       if (path.startsWith('/inner-life/subconscious') && !subconsciousEnabled(config)) {
         json(response, 409, { error: 'The subconscious module is disabled in Clara configuration.' }); return true;
@@ -143,14 +170,6 @@ export async function createClara(input, dependencies = {}) {
       if (account && method === 'PATCH') {
         const updated = await accounts.update(active, account[1], await body(request));
         await app?.recheckConnections(); json(response, 200, { user: updated }); return true;
-      }
-      if (path === '/api/profile/settings') {
-        if (!['GET', 'PUT'].includes(method)) throw problem(405, 'Use GET or PUT.');
-        json(response, 200, { settings: await profiles.settings(active.user, method === 'PUT' ? await body(request) : undefined) }); return true;
-      }
-      if (path === '/api/profile/soul') {
-        if (!['GET', 'PUT'].includes(method)) throw problem(405, 'Use GET or PUT.');
-        json(response, 200, { text: await profiles.soul(active.user, method === 'PUT' ? (await body(request)).text : undefined) }); return true;
       }
       if (path === '/account' && method === 'GET') { await html(response, 'account.html'); return true; }
       const image = path.match(/^\/services\/images\/jobs\/([a-zA-Z0-9_-]+)\/(image|video)$/);
@@ -187,6 +206,7 @@ export async function createClara(input, dependencies = {}) {
       return userContext(user);
     },
   }, dependencies);
+  settings.context = async user => app.contextFor(await userContext(user));
   app.server.once('listening', () => {
     tasks?.start();
     startingSubconscious = (async () => {
@@ -195,8 +215,9 @@ export async function createClara(input, dependencies = {}) {
       }
     })().catch(error => console.error(`Subconscious startup: ${error.message}`));
   });
-  return { ...app, accounts, profiles, tasks,
+  return { ...app, accounts, profiles, tasks, settings,
     async close() {
+      clearTimeout(reloadTimer);
       await tasks?.close();
       await app.close();
       await startingSubconscious;

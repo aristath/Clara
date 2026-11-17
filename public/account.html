@@ -3,12 +3,7 @@
 <body><main class="account-page">
   <nav><a href="/">Back to Clara</a><button id="logout" type="button">Log out of this device</button></nav>
   <h1>Your account</h1><p id="identity"></p><p id="message" role="status"></p>
-  <section aria-labelledby="soul-title"><h2 id="soul-title">Your SOUL</h2>
-    <form id="soul"><label for="soul-text">SOUL document</label><textarea id="soul-text" name="text" rows="14" spellcheck="false"></textarea><button type="submit">Save SOUL</button><p class="result" role="status"></p></form>
-  </section>
-  <section aria-labelledby="settings-title"><h2 id="settings-title">Your Pi settings</h2><p>Personal preferences apply to your chats. Tool permissions and extensions are managed by an administrator.</p>
-    <form id="settings"><label for="settings-text">Configuration JSON</label><textarea id="settings-text" name="settings" rows="14" spellcheck="false"></textarea><button type="submit">Save settings</button><p class="result" role="status"></p></form>
-  </section>
+  <p><a href="/settings">Open Settings</a> to edit your SOUL and preferences.</p>
   <section id="administration" aria-labelledby="accounts-title" hidden><h2 id="accounts-title">Household accounts</h2><div id="accounts"></div>
     <h3>Create account</h3><form id="create-account" class="account-form">
       <label>Username<input name="id" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>

@@ -7,6 +7,10 @@ import { personalSettings } from './profiles.js';
 import { publishJSON } from './storage.js';
 import { remoteTools } from './mcp.js';
 import { modulePackages } from './modules.js';
+import { householdSettings, toolAllowed } from './preferences.js';
+import { audioExtension } from './audio.js';
+import { editQueue } from './queue.js';
+import { allowedTool } from '../packages/pi-subconscious/src/config.js';
 
 const { SettingsManager, DefaultResourceLoader, ModelRuntime, SessionManager, createAgentSession, initTheme,
   createAgentSessionRuntime, createReadToolDefinition, createWriteToolDefinition, createEditToolDefinition,
@@ -31,14 +35,15 @@ export function restrictedTools(root, documentation = []) {
   ];
 }
 
-export async function runtimeFactory(config, { privateExtension } = {}) {
+export async function runtimeFactory(config, { privateExtension, privateConfig } = {}) {
   const { FileSettingsStorage } = await piInternal('./core/settings-manager.js');
   const files = new Files(config.workspace);
   await mkdir(config.agentDir, { recursive: true, mode: 0o700 });
   // Each worker process belongs to one profile; native packages and children
   // use this directory for their private state. Preferences stay in one file.
   process.env.PI_CODING_AGENT_DIR = config.agentDir;
-  const defaults = config.defaultsDir ? JSON.parse(await readFile(join(config.defaultsDir, 'settings.json'), 'utf8')) : {};
+  const defaults = config.defaultsDir ? JSON.parse(await readFile(join(config.defaultsDir, 'settings.json'), 'utf8').catch(error=>{if(error.code==='ENOENT')return '{}';throw error;})) : {};
+  if (!config.admin) delete defaults.claraAudio;
   delete defaults.modularSoul;
   const packages = config.admin ? config.packages.length ? config.packages : defaults.packages ?? [] : config.regularPackages;
   for (const name of ['models.json', 'auth.json']) {
@@ -51,13 +56,14 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
   }
   const web = (await import('clara-chat/src/pi-web.js')).default;
   return async ({ sessionManager, sessionStartEvent }) => {
+    let session;
     const storage = new FileSettingsStorage(config.workspace, config.agentDir);
     const settingsManager = SettingsManager.fromStorage({
       withLock(scope, operation) {
         storage.withLock('project', raw => {
           const document = JSON.parse(raw ?? '{}');
           const personal = personalSettings(document, config.admin);
-          const before = scope === 'global' ? { ...defaults, packages, ...personal } : personal;
+          const before = householdSettings(scope === 'global' ? { ...defaults, packages, ...personal } : personal, defaults);
           before.packages = modulePackages(config.admin ? before.packages ?? packages : config.regularPackages, config);
           const updated = operation(JSON.stringify(before));
           if (updated === undefined) return;
@@ -79,7 +85,7 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
           settings.presence?.directory, settings.presence?.root, settings.imageWorkbench?.outputDir, settings.claraSubconscious?.dataDir, settings.todos?.storeDirectory];
         for (const path of paths) if (path) await files.path(path, true);
       }
-      settingsManager.applyOverrides({ sessionDir: config.sessionRoot,
+      settingsManager.applyOverrides({ ...householdSettings(settings, defaults), sessionDir: config.sessionRoot,
         packages: modulePackages(config.admin ? settings.packages ?? packages : config.regularPackages, config),
         ...(!config.admin && settings.imageWorkbench ? { imageWorkbench: { ...settings.imageWorkbench, allowedRoot: config.workspace } } : {}),
         claraSubconscious: { ...settings.claraSubconscious, configPath: join(config.workspace, '.pi/settings.json'),
@@ -113,10 +119,39 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
       } catch { warnings.push('Your memory store is temporarily unavailable. Existing memories have been preserved.'); }
     }
     const mcpTools = new Set();
+    const permissions = defaults.clara?.toolPermissions?.[config.id]?.[config.private ? 'subconscious' : 'chat'];
+    const permitted = name => config.private && ['subconscious_source','subconscious_return','subconscious_finish'].includes(name) || toolAllowed(permissions,name);
     const policy = extension => {
+      extension.registerCommand('clara-queue', {description:'Edit a queued web message',handler:args=>editQueue(session,JSON.parse(args))});
+      extension.registerCommand('clara-settings-tools',{description:'Refresh the settings tool catalogue',handler:async()=>{
+        await publishJSON(join(config.trusted,'tools.json'),extension.getAllTools().map(({name,description,exposure,namespace})=>({name,description,exposure,namespace:namespace??(session.getToolDefinition(name)?.label?.startsWith('MCP:')?{name:'mcp'}:undefined)})));
+      }});
       extension.on('session_start', (_event, ctx) => { for (const warning of warnings) ctx.ui.notify(warning, 'warning'); });
+      extension.on('tool_call', event => {
+        if(event.toolName==='subagent'&&defaults.defaultModel){
+          const model=defaults.defaultProvider+'/'+defaults.defaultModel;
+          const lock=request=>{request.model=model;for(const key of ['tasks','chain','parallel'])for(const child of request[key]??[])if(child&&typeof child==='object')lock(child);};
+          lock(event.input);
+        }
+        const target = event.toolName === 'mcp' && typeof event.input?.tool==='string' ? event.input.tool : event.toolName;
+        if (!permitted(event.toolName) || !permitted(target) || permissions && (event.toolName === 'mcpScript' || target!==event.toolName&&!session.getToolDefinition(target))) return {block:true,reason:'This tool is disabled for this account. Use a permitted tool directly.'};
+      });
+      extension.on('session_start', () => {
+        const active=new Set(extension.getActiveTools());
+        if(!privateConfig||privateConfig.toolPolicy)active.add('tool_search');
+        for (const tool of extension.getAllTools()) {
+          const definition=session.getToolDefinition(tool.name),exposure=defaults.clara?.toolExposure?.[tool.name];
+          if(definition.label?.startsWith('MCP:'))mcpTools.add(tool.name);
+          const next=!permitted(tool.name)?'hidden':exposure;
+          if(next)definition.exposure=next;
+          if(next==='direct')active.add(tool.name);
+        }
+        // Keep the original extension definitions and execution wrappers. Pi's
+        // registration API gives the first owner of a tool precedence.
+        session._refreshToolRegistry({activeToolNames:[...active].filter(permitted)});
+      });
       if (config.admin) return;
-      const allowed = new Set(config.allowedTools ?? ['read', 'write', 'edit', 'ls', 'get_soul_catalogue', 'load_soul', 'presence_read', 'presence_write',
+      const allowed = new Set(config.allowedTools ?? ['read', 'write', 'edit', 'ls', 'tool_search', 'get_soul_catalogue', 'load_soul', 'presence_read', 'presence_write',
         'generate_image', 'edit_image', 'image_catalog', 'image_job', 'image_history', 'image_repeat', 'generate_video', 'video_job', 'video_history', 'video_repeat',
         'type_configuration', 'prepare_memory', 'search_memory', 'read_memory', 'recall_memory', 'explore_memory', 'memory_timeline', 'compose_story',
         'save_memory', 'save_entity', 'save_topic', 'save_story', 'list_files', 'read_file', 'upload_file', 'attach_file', 'replace_file', 'remove_file', 'file_status', 'organize_memory', 'import_memories', 'memory_maintenance',
@@ -131,17 +166,31 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
     const loader = new DefaultResourceLoader({
       cwd: join(config.trusted, 'resources'), agentDir: config.agentDir, settingsManager,
       noContextFiles: !config.admin,
-      extensionFactories: [web, remoteTools(config.mcpServers ?? {}, mcpTools), ...(privateExtension ? [privateExtension] : []), policy],
-      disabledBuiltinExtensions: config.admin ? [] : ['mcp', 'codemode', 'tool-search', 'llama.cpp'],
+      extensionFactories: [web, pi.createToolSearchExtension(), remoteTools(config.mcpServers ?? {}, mcpTools, defaults.clara?.toolExposure, permissions),
+        ...(config.admin && config.modules?.audio?.enabled ? [audioExtension] : []), ...(privateExtension ? [privateExtension] : []), policy],
+      disabledBuiltinExtensions: config.admin ? [] : ['mcp', 'codemode', 'llama.cpp'],
     });
     await loader.reload({ resolveProjectTrust: async () => true });
-    const modelRuntime = await ModelRuntime.create({ authPath: join(config.agentDir, 'auth.json'), modelsPath: join(config.agentDir, 'models.json') });
+    const modelRuntime = await ModelRuntime.create({ authPath: join(config.agentDir, 'auth.json'), modelsPath: config.defaultsDir ? join(config.defaultsDir,'models.json') : join(config.agentDir, 'models.json') });
+    const fixedModel = defaults.defaultModel && modelRuntime.getModel(defaults.defaultProvider,defaults.defaultModel);
+    if (defaults.defaultModel && !fixedModel) throw new Error('The shared model is not configured. Ask the administrator to check Model settings.');
     const created = await createAgentSession({ cwd: config.workspace, agentDir: config.agentDir, settingsManager, resourceLoader: loader, modelRuntime,
-      sessionManager, sessionStartEvent,
+      sessionManager, sessionStartEvent, ...(fixedModel ? {model:fixedModel} : {}),
+      thinkingLevel:settingsManager.getDefaultThinkingLevel(),
       ...(config.admin ? {} : { customTools: restrictedTools(config.workspace,
         loader.getSkills().skills.filter(skill => skill.name === 'scheduled-tasks').map(skill => skill.filePath)),
-        excludeTools: ['bash', 'powershell', 'find', 'grep', 'codemode', 'tool_search'] }),
+        excludeTools: ['bash', 'powershell', 'find', 'grep', 'codemode'] }),
     });
+    session = created.session;
+    const prompt = session.prompt.bind(session);
+    session.prompt = (text, options={}) => prompt(text,{...options,streamingBehavior: options.streamingBehavior ?? defaults.clara?.sendMode ?? 'followUp'});
+    if(fixedModel){
+      const select = created.session.setModel.bind(created.session);
+      created.session.setModel = async model => {
+        if(model.provider!==fixedModel.provider||model.id!==fixedModel.id) throw new Error('Change the shared model in Clara Settings.');
+        return select(model);
+      };
+    }
     if (!config.admin) created.session.executeBash = async () => { throw new Error('Shell access is disabled for this account.'); };
     return { ...created, services: { cwd: config.workspace, agentDir: config.agentDir, settingsManager, resourceLoader: loader, modelRuntime, diagnostics: [] }, diagnostics: [] };
   };
@@ -149,11 +198,17 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
 
 export async function createPrivateSession(options, { privateExtension } = {}) {
   const config = JSON.parse(await readFile(join(options.agentDir, 'runtime', 'worker.json'), 'utf8'));
-  const denied = new Set(['bash', 'powershell', 'find', 'grep', 'codemode', 'tool_search']);
-  config.allowedTools = options.tools.filter(name => !denied.has(name));
-  const factory = await runtimeFactory(config, { privateExtension });
+  config.private = true;
+  delete config.allowedTools;
+  if(options.privateConfig){
+    const shared=config.defaultsDir?JSON.parse(await readFile(join(config.defaultsDir,'settings.json'),'utf8')):{};
+    const policy=shared.clara?.toolPermissions?.[config.id]?.subconscious;
+    if(policy)options.privateConfig.toolPolicy=name=>['subconscious_source','subconscious_return','subconscious_finish'].includes(name)||toolAllowed(policy,name);
+  }
+  const factory = await runtimeFactory(config, { privateExtension, privateConfig:options.privateConfig });
   const result = await factory({ sessionManager: options.sessionManager });
-  result.session.setActiveToolsByName(config.allowedTools);
+  const tools=result.session.getAllTools();
+  result.session.setActiveToolsByName(tools.filter(tool=>options.privateConfig?allowedTool(options.privateConfig,tool.name,tools):options.tools.includes(tool.name)).map(tool=>tool.name));
   return result;
 }
 

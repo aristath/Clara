@@ -32,6 +32,9 @@
     },
     "claraUi": {
       "enabled": true
+    },
+    "audio": {
+      "enabled": false
     }
   },
   "tasks": {
