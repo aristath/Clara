@@ -48,8 +48,8 @@ test('native task workers use each owner’s SOUL, model and permissions, with f
   `);
   await writeFile(join(defaults,'settings.json'),JSON.stringify({defaultProvider:'controlled',defaultModel:'alpha',cacheWarming:'off',retry:{enabled:false},compaction:{enabled:false}}));
   await writeFile(join(defaults,'models.json'),JSON.stringify({providers:{controlled:{api:'openai-completions',baseUrl:'https://controlled.invalid',apiKey:'controlled-key',models:['alpha','beta'].map(id=>({id,contextWindow:32768,maxTokens:4096}))}}}));
-  const packages=[fileURLToPath(new URL('../../pi-modular-soul/',import.meta.url)),fileURLToPath(new URL('../packages/pi-subconscious/',import.meta.url)),provider];
-  const profiles=new Profiles({dataRoot:root,piDefaultsDir:defaults,packages,regularPackages:packages,modules:{subconscious:{enabled:true}},defaultSoul:fileURLToPath(new URL('../defaults/SOUL.md',import.meta.url))});
+  const packages=[fileURLToPath(new URL('../packages/pi-modular-soul/',import.meta.url)),fileURLToPath(new URL('../packages/pi-subconscious/',import.meta.url)),provider];
+  const profiles=new Profiles({dataRoot:root,piDefaultsDir:defaults,packages,regularPackages:packages,modules:{subconscious:{enabled:true},modularSoul:{enabled:true}},defaultSoul:fileURLToPath(new URL('../defaults/SOUL.md',import.meta.url))});
   const users=[{id:'alpha',admin:true},{id:'beta',admin:false}].map(user=>({...user,folder:profiles.folder(user.id)}));
   const contexts=new Map();
   const source=session=>`/**\n * @every 5m\n * @mode inference\n * @session ${session}\n */\nexport default 'A controlled scheduled request.';`;

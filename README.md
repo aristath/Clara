@@ -8,11 +8,12 @@ opening a chat, serving personal files or starting a Pi worker.
 
 ## Run
 
-Use Node.js 22.18 or newer. Keep the existing `clara-chat` checkout alongside
-this repository, install its dependencies, then run:
+Use Node.js 22.18 or newer and Go 1.27.3 or newer. All custom Pi packages and the
+chat application are included as submodules. Install and build them from here:
 
 ```sh
 npm install
+npm run build
 cp config.example.json config.json
 npm start
 ```
@@ -22,6 +23,8 @@ For an existing checkout, run `git submodule update --init --recursive` before
 installing dependencies. Updates use `git pull --recurse-submodules`, followed by
 `git submodule update --init --recursive` to initialize newly added packages.
 The parent repository records the exact package revision to use.
+The private scratchpad and notebooks submodules use SSH and require an authorized
+GitHub SSH key. Their repository visibility is unchanged.
 
 `node src/main.js --config /path/to/config.json` selects another configuration.
 Configuration and credentials belong outside Git. `dataRoot` defaults to
@@ -46,9 +49,11 @@ administrator. Personal SOUL configuration is never inherited from that
 directory. A profile's `worker.authPath` can explicitly supply its own provider
 credentials; another account's saved credentials are not copied automatically.
 
-`packages` selects administrator packages; `regularPackages` selects approved
-packages for regular users. These use Pi package sources. Local packages can
-use absolute paths or paths relative to `piDefaultsDir`.
+`packages` selects additional administrator packages; `regularPackages` selects
+approved packages for regular users. Bundled package names such as `pi-presence`
+are accepted in `regularPackages`; Clara resolves them inside this repository.
+Third-party packages retain ordinary Pi package sources. Bundled modules are
+activated through `modules`, independently of personal package lists.
 
 Administrators keep standard Pi tools. Regular users get guarded file tools
 and explicitly allowed integration tools. Their editable settings cannot load
@@ -61,6 +66,34 @@ The profile owns `SOUL.md`, `sessions/`, `uploads/`, `media/`, memory storage,
 the same profile’s `.pi/`, so package state and model preferences stay with the user.
 
 ## Package settings
+
+The custom repositories live under `packages/`. `apps/clara-chat/` contains the
+web client and its existing `packages/pi-clara-ui/` extension. The archive library
+and Songya native helper are built by `npm run build`. Personal documents,
+configuration, credentials and generated media stay outside these repositories.
+
+Each module uses `modules.<name>.enabled` in the administrator configuration:
+
+| Module name | Package |
+| --- | --- |
+| `modularSoul` | `pi-modular-soul` |
+| `songya` | `pi-songya` |
+| `presence` | `pi-presence` |
+| `messageTime` | `pi-message-time` |
+| `scratchpad` | `pi-scratchpad` |
+| `notebooks` | `pi-notebooks` |
+| `sessionArchive` | `pi-session-archive` |
+| `imageWorkbench` | `pi-image-workbench` |
+| `claraUi` | `pi-clara-ui` inside `clara-chat` |
+| `subconscious` | `pi-subconscious` |
+
+Absent or false disables a module. Restart Clara after changing activation.
+Disabling presence also disables its inspector; disabling session archive rejects
+archive/unarchive actions while retaining saved archive metadata and chats.
+Regular accounts still require the package in the administrator's
+`regularPackages` allowlist. The terminal UI and archive package are not added to
+that allowlist automatically. The standalone image/video app remains the owner
+of its existing files and jobs when its Pi extension is disabled.
 
 Maintained packages read their options from the same `.pi/settings.json`:
 `presence`, `songya`, `imageWorkbench`, `claraSubconscious`, and `todos`. Pi merges

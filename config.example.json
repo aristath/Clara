@@ -2,10 +2,53 @@
   "dataRoot": "~/.clara",
   "host": "127.0.0.1",
   "port": 3002,
-  "modules": { "subconscious": { "enabled": true } },
-  "tasks": { "enabled": true, "tickMs": 30000 },
+  "modules": {
+    "subconscious": {
+      "enabled": true
+    },
+    "modularSoul": {
+      "enabled": true
+    },
+    "songya": {
+      "enabled": true
+    },
+    "presence": {
+      "enabled": true
+    },
+    "messageTime": {
+      "enabled": true
+    },
+    "scratchpad": {
+      "enabled": true
+    },
+    "notebooks": {
+      "enabled": true
+    },
+    "sessionArchive": {
+      "enabled": true
+    },
+    "imageWorkbench": {
+      "enabled": true
+    },
+    "claraUi": {
+      "enabled": true
+    }
+  },
+  "tasks": {
+    "enabled": true,
+    "tickMs": 30000
+  },
   "piDefaultsDir": "~/.config/clara/pi-defaults",
   "packages": [],
-  "regularPackages": [],
+  "regularPackages": [
+    "pi-modular-soul",
+    "pi-songya",
+    "pi-presence",
+    "pi-message-time",
+    "pi-scratchpad",
+    "pi-notebooks",
+    "pi-image-workbench",
+    "pi-subconscious"
+  ],
   "users": {}
 }

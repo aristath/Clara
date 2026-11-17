@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { problem, userID } from './accounts.js';
 import { publishJSON, serial } from './storage.js';
 import { Files, within } from './files.js';
-import { subconsciousPackage } from './modules.js';
+import { subconsciousPackage, modulePaths } from './modules.js';
 
 export const expand = path => resolve(path === '~' ? homedir() : path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
 // Pi owns settings merging. Only its executable/resource configuration is kept
@@ -96,7 +96,7 @@ export class Profiles {
         ...(this.config.todoApp && settings.todos?.token ? { todos: { url: this.config.todoApp.baseUrl.replace(/\/+$/, '') + '/mcp', headers: { Authorization: 'Bearer ' + settings.todos.token } } } : {}),
       },
       packages: this.config.packages ?? [], regularPackages: this.config.regularPackages ?? [],
-      modules: { subconscious: { enabled: this.config.modules?.subconscious?.enabled === true } },
+      modules: Object.fromEntries(Object.keys(modulePaths).map(key => [key, { enabled: this.config.modules?.[key]?.enabled === true }])),
       ...(overrides.worker?.authPath ? { authPath: expand(overrides.worker.authPath) } : {}),
       ...(overrides.worker?.modelsPath ? { modelsPath: expand(overrides.worker.modelsPath) } : {}),
       ...(overrides.worker?.allowedTools ? { allowedTools: overrides.worker.allowedTools } : {}),
@@ -160,11 +160,11 @@ export class Profiles {
       throw problem(403, 'This file belongs to another profile.');
     };
     return {
-      ...this.config, contextKey: `${user.id}:${user.admin ? 'admin' : 'user'}`, workspace,
+      ...this.config, modules: worker.modules, contextKey: `${user.id}:${user.admin ? 'admin' : 'user'}`, workspace,
       agentDir: worker.agentDir, sessionRoot, sessionRoots, stateFile, uploadDir: join(workspace, 'uploads'),
       lockWorkspace: true, validateSessionPath, validateFile,
       workerPath: fileURLToPath(new URL('./worker.js', import.meta.url)), workerConfig: runtimePath,
-      innerLife: { ...this.config.innerLife, ...overrides.innerLife, subconsciousPackage, subconsciousConfig },
+      innerLife: { ...this.config.innerLife, ...overrides.innerLife, presencePackage: modulePaths.presence, subconsciousPackage, subconsciousConfig },
       user, files: guard, integrationWarning,
     };
   }

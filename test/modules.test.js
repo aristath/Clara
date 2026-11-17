@@ -12,14 +12,24 @@ import { runtimeFactory } from '../src/worker.js';
 import { pi } from '../src/pi.js';
 import { createClara } from '../src/application.js';
 import { Accounts } from '../src/accounts.js';
-import { subconsciousPackage, subconsciousClient, stopSubconscious } from '../src/modules.js';
+import { modulePackages, modulePaths, subconsciousPackage, subconsciousClient, stopSubconscious } from '../src/modules.js';
 import { startService } from '../packages/pi-subconscious/src/service.js';
+
+test('bundled switches preserve third-party packages and administrator-controlled regular-account access', () => {
+  const thirdParty = { source: 'npm:controlled-package', extensions: [] };
+  const personal = [...Object.values(modulePaths), thirdParty];
+  assert.deepEqual(modulePackages(personal, { admin: true }), [thirdParty]);
+  const modules = Object.fromEntries(Object.keys(modulePaths).map(key => [key, { enabled: true }]));
+  assert.deepEqual(modulePackages(personal, { admin: true, modules }), [thirdParty, ...Object.values(modulePaths)]);
+  const regular = modulePackages(personal, { admin: false, modules, regularPackages: ['pi-presence', 'pi-subconscious'] });
+  assert.deepEqual(regular, [thirdParty, modulePaths.presence, modulePaths.subconscious]);
+});
 
 test('administrator module activation controls native Pi tools despite personal package overrides', async t => {
   const root = await mkdtemp(join(tmpdir(), 'clara-module-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const admin of [false, true]) for (const enabled of [false, true]) {
-    const profiles = new Profiles({ dataRoot: root, modules: { subconscious: { enabled } } });
+    const profiles = new Profiles({ dataRoot: root, regularPackages: ['pi-subconscious'], modules: { subconscious: { enabled } } });
     const context = await profiles.context({ id: `user_${admin}_${enabled}`, admin });
     const path = join(context.agentDir, 'settings.json');
     const settings = JSON.parse(await readFile(path, 'utf8'));

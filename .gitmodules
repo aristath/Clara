@@ -1,3 +1,30 @@
 [submodule "packages/pi-subconscious"]
 	path = packages/pi-subconscious
 	url = https://github.com/aristath/pi-subconscious.git
+[submodule "packages/pi-modular-soul"]
+	path = packages/pi-modular-soul
+	url = https://github.com/aristath/pi-modular-soul.git
+[submodule "packages/pi-songya"]
+	path = packages/pi-songya
+	url = https://github.com/aristath/pi-songya.git
+[submodule "packages/pi-presence"]
+	path = packages/pi-presence
+	url = https://github.com/aristath/pi-presence.git
+[submodule "packages/pi-message-time"]
+	path = packages/pi-message-time
+	url = https://github.com/aristath/pi-message-time.git
+[submodule "packages/pi-scratchpad"]
+	path = packages/pi-scratchpad
+	url = git@github.com:aristath/pi-scratchpad.git
+[submodule "packages/pi-notebooks"]
+	path = packages/pi-notebooks
+	url = git@github.com:aristath/pi-notebooks.git
+[submodule "packages/pi-session-archive"]
+	path = packages/pi-session-archive
+	url = https://github.com/aristath/pi-session-archive.git
+[submodule "packages/pi-image-workbench"]
+	path = packages/pi-image-workbench
+	url = https://github.com/aristath/pi-image-workbench.git
+[submodule "apps/clara-chat"]
+	path = apps/clara-chat
+	url = https://github.com/aristath/clara-chat.git

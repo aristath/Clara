@@ -119,6 +119,9 @@ export async function createClara(input, dependencies = {}) {
       if (path.startsWith('/inner-life/subconscious') && !subconsciousEnabled(config)) {
         json(response, 409, { error: 'The subconscious module is disabled in Clara configuration.' }); return true;
       }
+      if (path.startsWith('/inner-life/presence') && config.modules?.presence?.enabled !== true) {
+        json(response, 409, { error: 'The presence module is disabled in Clara configuration.' }); return true;
+      }
       if (path === '/api/auth/logout' && method === 'POST') {
         await accounts.logout(active);
         response.setHeader('Set-Cookie', sessionCookie(request, ''));
