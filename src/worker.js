@@ -6,6 +6,7 @@ import { Files } from './files.js';
 import { personalSettings } from './profiles.js';
 import { publishJSON } from './storage.js';
 import { remoteTools } from './mcp.js';
+import { modulePackages } from './modules.js';
 
 const { SettingsManager, DefaultResourceLoader, ModelRuntime, SessionManager, createAgentSession, initTheme,
   createAgentSessionRuntime, createReadToolDefinition, createWriteToolDefinition, createEditToolDefinition,
@@ -57,6 +58,7 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
           const document = JSON.parse(raw ?? '{}');
           const personal = personalSettings(document, config.admin);
           const before = scope === 'global' ? { ...defaults, packages, ...personal } : personal;
+          before.packages = modulePackages(config.admin ? before.packages ?? packages : config.regularPackages, config);
           const updated = operation(JSON.stringify(before));
           if (updated === undefined) return;
           const after = JSON.parse(updated);
@@ -78,7 +80,8 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
         for (const path of paths) if (path) await files.path(path, true);
       }
       settingsManager.applyOverrides({ sessionDir: config.sessionRoot,
-        ...(!config.admin ? { packages: config.regularPackages, ...(settings.imageWorkbench ? { imageWorkbench: { ...settings.imageWorkbench, allowedRoot: config.workspace } } : {}) } : {}),
+        packages: modulePackages(config.admin ? settings.packages ?? packages : config.regularPackages, config),
+        ...(!config.admin && settings.imageWorkbench ? { imageWorkbench: { ...settings.imageWorkbench, allowedRoot: config.workspace } } : {}),
         claraSubconscious: { ...settings.claraSubconscious, configPath: join(config.workspace, '.pi/settings.json'),
           sessionFactoryModule: fileURLToPath(import.meta.url), agentDir: config.agentDir },
       });

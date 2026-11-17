@@ -13,7 +13,8 @@
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.5.2",
     "@earendil-works/pi-mcp": "1.5.2",
-    "clara-chat": "file:../clara-chat"
+    "clara-chat": "file:../clara-chat",
+    "pi-subconscious": "file:packages/pi-subconscious"
   },
   "devDependencies": {
     "playwright-core": "1.60.0",

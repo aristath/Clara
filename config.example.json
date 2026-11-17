@@ -2,6 +2,7 @@
   "dataRoot": "~/.clara",
   "host": "127.0.0.1",
   "port": 3002,
+  "modules": { "subconscious": { "enabled": true } },
   "tasks": { "enabled": true, "tickMs": 30000 },
   "piDefaultsDir": "~/.config/clara/pi-defaults",
   "packages": [],

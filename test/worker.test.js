@@ -66,7 +66,7 @@ test('the native RPC worker starts and reloads using its profile configuration w
 
 test('a user subconscious reuses the guarded native session factory and its own paused store', { timeout: 10000 }, async t => {
   const { context, cleanup } = await fixture(t);
-  const moduleRoot = fileURLToPath(new URL('../../pi-subconscious/src/', import.meta.url));
+  const moduleRoot = fileURLToPath(new URL('../packages/pi-subconscious/src/', import.meta.url));
   const { loadConfig } = await import(pathToFileURL(join(moduleRoot, 'config.js')));
   const { startService } = await import(pathToFileURL(join(moduleRoot, 'service.js')));
   const worker = JSON.parse(await readFile(context.workerConfig, 'utf8'));

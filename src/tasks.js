@@ -1,13 +1,11 @@
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expand } from './profiles.js';
+import { subconsciousPackage, subconsciousEnabled } from './modules.js';
 
 export async function createTasks(config, accounts, profiles) {
-  if (config.tasks?.enabled === false) return;
-  const source = expand(config.innerLife?.subconsciousPackage ?? join(homedir(), '.local/share/pi-packages/pi-subconscious'));
-  const { TaskScheduler } = await import(pathToFileURL(join(source, 'src/tasks.js')));
-  const { runTask } = await import(pathToFileURL(join(source, 'src/task-runner.js')));
+  if (!subconsciousEnabled(config) || config.tasks?.enabled === false) return;
+  const { TaskScheduler } = await import(pathToFileURL(join(subconsciousPackage, 'src/tasks.js')));
+  const { runTask } = await import(pathToFileURL(join(subconsciousPackage, 'src/task-runner.js')));
   const scheduler = new TaskScheduler({
     tickMs: config.tasks?.tickMs ?? 30000,
     users: async () => Object.values((await accounts.read()).users).filter(user => !user.disabled)

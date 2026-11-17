@@ -7,6 +7,7 @@ import { createApplication } from 'clara-chat/src/server.js';
 import { Accounts, cookieToken, sessionCookie, problem } from './accounts.js';
 import { Profiles, expand } from './profiles.js';
 import { createTasks } from './tasks.js';
+import { subconsciousEnabled, subconsciousClient, stopSubconscious } from './modules.js';
 
 const publicDir = new URL('../public/', import.meta.url);
 const chatPublic = new URL('../public/', import.meta.resolve('clara-chat/src/server.js'));
@@ -26,6 +27,8 @@ export async function createClara(input, dependencies = {}) {
   const accounts = new Accounts(config.dataRoot, dependencies.auth);
   await accounts.initialize();
   const profiles = new Profiles(config), contexts = new Map();
+  const subconsciousClients = new Map();
+  let startingSubconscious = Promise.resolve();
   let tasks;
   try { tasks = await createTasks(config, accounts, profiles); }
   catch (error) { console.error(`Scheduled tasks could not start: ${error.message}. Frontend chats remain available.`); }
@@ -40,7 +43,21 @@ export async function createClara(input, dependencies = {}) {
   async function userContext(user) {
     const key = `${user.id}:${user.admin}`;
     if (!contexts.has(key)) {
-      const pending = profiles.context(user).catch(error => { contexts.delete(key); throw error; });
+      const pending = profiles.context(user).then(async context => {
+        try {
+          let client = subconsciousClients.get(user.id);
+          if (!client) {
+            client = subconsciousClient(context);
+            subconsciousClients.set(user.id, client);
+          }
+          if (subconsciousEnabled(config)) await client.ensure();
+          else await stopSubconscious(client);
+        } catch (error) {
+          console.error(`Subconscious for ${user.id}: ${error.message}. Existing data has been preserved.`);
+          context.integrationWarning = [context.integrationWarning, 'Subconscious is temporarily unavailable.'].filter(Boolean).join(' ');
+        }
+        return context;
+      }).catch(error => { contexts.delete(key); throw error; });
       contexts.set(key, pending);
     }
     const context = await contexts.get(key);
@@ -99,6 +116,9 @@ export async function createClara(input, dependencies = {}) {
         return true;
       }
       response.setHeader('Set-Cookie', sessionCookie(request, cookieToken(request)));
+      if (path.startsWith('/inner-life/subconscious') && !subconsciousEnabled(config)) {
+        json(response, 409, { error: 'The subconscious module is disabled in Clara configuration.' }); return true;
+      }
       if (path === '/api/auth/logout' && method === 'POST') {
         await accounts.logout(active);
         response.setHeader('Set-Cookie', sessionCookie(request, ''));
@@ -159,8 +179,21 @@ export async function createClara(input, dependencies = {}) {
       return userContext(user);
     },
   }, dependencies);
-  if (tasks) app.server.once('listening', () => tasks.start());
+  app.server.once('listening', () => {
+    tasks?.start();
+    startingSubconscious = (async () => {
+      for (const user of Object.values((await accounts.read()).users)) {
+        if (!user.disabled) await userContext(user).catch(error => console.error(`Subconscious for ${user.id}: ${error.message}`));
+      }
+    })().catch(error => console.error(`Subconscious startup: ${error.message}`));
+  });
   return { ...app, accounts, profiles, tasks,
-    async close() { await tasks?.close(); await app.close(); },
+    async close() {
+      await tasks?.close();
+      await app.close();
+      await startingSubconscious;
+      const results = await Promise.allSettled([...subconsciousClients.values()].map(stopSubconscious));
+      for (const result of results) if (result.status === 'rejected') console.error(`Subconscious shutdown: ${result.reason.message}`);
+    },
   };
 }

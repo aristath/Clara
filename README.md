@@ -17,6 +17,12 @@ cp config.example.json config.json
 npm start
 ```
 
+Clone Clara with `git clone --branch pi --recurse-submodules https://github.com/aristath/Clara.git`.
+For an existing checkout, run `git submodule update --init --recursive` before
+installing dependencies. Updates use `git pull --recurse-submodules`, followed by
+`git submodule update --init --recursive` to initialize newly added packages.
+The parent repository records the exact package revision to use.
+
 `node src/main.js --config /path/to/config.json` selects another configuration.
 Configuration and credentials belong outside Git. `dataRoot` defaults to
 `~/.clara`; the first visit offers initial administrator setup. Only an existing
@@ -54,7 +60,7 @@ The profile owns `SOUL.md`, `sessions/`, `uploads/`, `media/`, memory storage,
 `presence/`, `subconscious/`, and `chat-state.json`. The native agent directory is
 the same profile’s `.pi/`, so package state and model preferences stay with the user.
 
-## Connected applications
+## Package settings
 
 Maintained packages read their options from the same `.pi/settings.json`:
 `presence`, `songya`, `imageWorkbench`, `claraSubconscious`, and `todos`. Pi merges
@@ -63,10 +69,33 @@ the profile working directory. No per-package Pi configuration files are generat
 Presence supports a direct journal `directory`; Songya uses a store inside the
 profile and initializes it explicitly before the first read.
 
-The existing subconscious package starts one worker for each enabled profile.
-Each uses its owner's files and the shared inference server. New profiles start
-paused; existing pause settings are retained. Its private file tools enforce the
-same profile boundaries as foreground sessions.
+## Subconscious module
+
+`pi-subconscious` is included as a Git submodule at `packages/pi-subconscious/`.
+Enable it in the administrator's Clara configuration:
+
+```json
+{ "modules": { "subconscious": { "enabled": true } } }
+```
+
+The module is disabled when this setting is absent or false. Restart Clara after
+changing it. Disabling it removes its Pi extension and stops both private
+reflections and the shared scheduled-task runner. The inspector reports that the
+module is disabled. Existing conversations, task progress and pause state remain
+in their user's profile.
+
+Clara starts and stops the existing per-user coordinators. A separate
+`pi-subconscious.service` must not also supervise these workers. Each uses its
+owner's files and shared inference server; shutdown lets accepted work finish.
+New profiles start paused and existing pause settings are retained.
+
+Detailed options remain in `claraSubconscious` in each profile's existing
+`.pi/settings.json`, editable through Clara's account settings. No additional
+module settings file is needed. The administrator switch controls activation
+independently of personal package lists. Clara uses the bundled checkout for the
+extension, scheduler and inspector.
+
+## Connected applications
 
 An optional `imageWorkbench` configuration supplies its `baseUrl` and private
 administrator API token. Clara provisions an operator token bound to each
@@ -91,9 +120,9 @@ through native Pi in the owner's profile, with that owner's SOUL and settings.
 The `scheduled-tasks` skill in `pi-subconscious` documents the file format
 and provides generic examples. No personal tasks are installed by default.
 `tasks.tickMs` in the operator configuration defaults to 30000 milliseconds;
-`tasks.enabled: false` disables this scheduler. The installed subconscious package
-is selected through the existing `innerLife.subconsciousPackage` option when a
-nonstandard checkout location is used.
+`tasks.enabled: false` disables this scheduler independently. Disabling the
+subconscious module disables it as well. The scheduler loads the bundled
+`packages/pi-subconscious/` checkout.
 
 The existing per-user subconscious coordinators handle chat-triggered reflections;
 they no longer start purposeless general conversations on a timer.

@@ -1,0 +1,3 @@
+[submodule "packages/pi-subconscious"]
+	path = packages/pi-subconscious
+	url = https://github.com/aristath/pi-subconscious.git
