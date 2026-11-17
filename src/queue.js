@@ -14,6 +14,7 @@ export function editQueue(session, request) {
     queues[request.queue].splice(queues[request.queue].indexOf(target), 1);
     queues.steering.push(target);
   } else target.content = [{ type: 'text', text: request.replacement }, ...(Array.isArray(target.content)?target.content.filter(block => block.type !== 'text'):[])];
+  for(const messages of Object.values(queues))for(const message of messages)session._queuedMessagesWithImages.delete(message);
   session.clearQueue();
   for (const [kind, messages] of Object.entries(queues)) for (const message of messages) {
     if (message.role !== 'user') { agent[kind === 'steering' ? 'steer' : 'followUp'](message); continue; }
@@ -21,5 +22,6 @@ export function editQueue(session, request) {
     const images = Array.isArray(message.content) ? message.content.filter(block => block.type === 'image') : undefined;
     if (kind === 'steering') void session._queueSteer(text, images);
     else void session._queueFollowUp(text, images);
+    agent[kind === 'steering' ? 'steeringQueue' : 'followUpQueue'].messages.at(-1).timestamp=message.timestamp;
   }
 }

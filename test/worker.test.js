@@ -110,12 +110,14 @@ test('editing and steering native queued messages preserves images and rejects s
   t.after(()=>session.dispose());
   const image={type:'image',mimeType:'image/png',data:'synthetic-image-data'};
   await session._queueFollowUp('first',[image]);await session._queueFollowUp('second');
+  session.agent.followUpQueue.messages[0].timestamp=123456;
   editQueue(session,{queue:'followUp',index:0,text:'first',action:'edit',replacement:'edited'});
   assert.deepEqual(session.getFollowUpMessages(),['edited','second']);
   assert.deepEqual(session.agent.followUpQueue.messages[0].content[1],image);
   editQueue(session,{queue:'followUp',index:0,text:'edited',action:'send'});
   assert.deepEqual(session.getSteeringMessages(),['edited']);assert.deepEqual(session.getFollowUpMessages(),['second']);
   assert.deepEqual(session.agent.steeringQueue.messages[0].content[1],image);
+  assert.equal(session.agent.steeringQueue.messages[0].timestamp,123456);
   assert.throws(()=>editQueue(session,{queue:'followUp',index:0,text:'edited',action:'edit',replacement:'stale'}),/already moved/);
   assert.deepEqual(session.getFollowUpMessages(),['second']);
 });
