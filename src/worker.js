@@ -119,12 +119,13 @@ export async function runtimeFactory(config, { privateExtension, privateConfig }
       } catch { warnings.push('Your memory store is temporarily unavailable. Existing memories have been preserved.'); }
     }
     const mcpTools = new Set();
+    const globalExposures = new Map();
     const permissions = defaults.clara?.toolPermissions?.[config.id]?.[config.private ? 'subconscious' : 'chat'];
     const permitted = name => config.private && ['subconscious_source','subconscious_return','subconscious_finish'].includes(name) || toolAllowed(permissions,name);
     const policy = extension => {
       extension.registerCommand('clara-queue', {description:'Edit a queued web message',handler:args=>editQueue(session,JSON.parse(args))});
       extension.registerCommand('clara-settings-tools',{description:'Refresh the settings tool catalogue',handler:async()=>{
-        await publishJSON(join(config.trusted,'tools.json'),extension.getAllTools().map(({name,description,exposure,namespace})=>({name,description,exposure,namespace:namespace??(session.getToolDefinition(name)?.label?.startsWith('MCP:')?{name:'mcp'}:undefined)})));
+        await publishJSON(join(config.trusted,'tools.json'),extension.getAllTools().map(({name,description,exposure,namespace})=>({name,description,exposure:defaults.clara?.toolExposure?.[name]??globalExposures.get(name)??exposure,namespace:namespace??(session.getToolDefinition(name)?.label?.startsWith('MCP:')?{name:'mcp'}:undefined)})));
       }});
       extension.on('session_start', (_event, ctx) => { for (const warning of warnings) ctx.ui.notify(warning, 'warning'); });
       extension.on('tool_call', event => {
@@ -141,6 +142,7 @@ export async function runtimeFactory(config, { privateExtension, privateConfig }
         if(!privateConfig||privateConfig.toolPolicy)active.add('tool_search');
         for (const tool of extension.getAllTools()) {
           const definition=session.getToolDefinition(tool.name),exposure=defaults.clara?.toolExposure?.[tool.name];
+          if(!globalExposures.has(tool.name))globalExposures.set(tool.name,tool.exposure);
           if(definition.label?.startsWith('MCP:'))mcpTools.add(tool.name);
           const next=!permitted(tool.name)?'hidden':exposure;
           if(next)definition.exposure=next;
@@ -166,7 +168,7 @@ export async function runtimeFactory(config, { privateExtension, privateConfig }
     const loader = new DefaultResourceLoader({
       cwd: join(config.trusted, 'resources'), agentDir: config.agentDir, settingsManager,
       noContextFiles: !config.admin,
-      extensionFactories: [web, pi.createToolSearchExtension(), remoteTools(config.mcpServers ?? {}, mcpTools, defaults.clara?.toolExposure, permissions),
+      extensionFactories: [web, pi.createToolSearchExtension(), remoteTools(config.mcpServers ?? {}, mcpTools, defaults.clara?.toolExposure),
         ...(config.admin && config.modules?.audio?.enabled ? [audioExtension] : []), ...(privateExtension ? [privateExtension] : []), policy],
       disabledBuiltinExtensions: config.admin ? [] : ['mcp', 'codemode', 'llama.cpp'],
     });

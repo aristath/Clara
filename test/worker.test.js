@@ -128,7 +128,7 @@ test('native tool execution honours permissions, MCP exposure and the household 
   await writeFile(extension,`export default pi=>{for(const name of ['mcp_demo_read','mcp_demo_delete','mcp_demo_extra','subagent','mcp'])pi.registerTool({name,label:'MCP: '+name,description:name,exposure:'deferred',parameters:{type:'object',properties:{}},execute:async()=>({content:[]})});};`);
   config.admin=true;config.packages=[extension];
   const path=join(config.defaultsDir,'settings.json'),shared=JSON.parse(await readFile(path,'utf8'));
-  shared.clara={toolExposure:{mcp_demo_read:'direct'},toolPermissions:{member:{chat:{default:'allow',tools:{mcp_demo_delete:'deny'}}}}};
+  shared.clara={toolExposure:{mcp_demo_read:'direct',mcp_demo_delete:'direct'},toolPermissions:{member:{chat:{default:'allow',tools:{mcp_demo_delete:'deny'}}}}};
   await writeFile(path,JSON.stringify(shared));
   const {session,extensionsResult}=await (await runtimeFactory(config))({sessionManager:pi.SessionManager.inMemory(config.workspace)});
   t.after(()=>session.dispose());const errors=[];
@@ -137,6 +137,9 @@ test('native tool execution honours permissions, MCP exposure and the household 
   assert.deepEqual(errors,[]);
   assert(session.getActiveToolNames().includes('mcp_demo_read'));
   assert(!session.getCallableToolNames().includes('mcp_demo_delete'));
+  await session.prompt('/clara-settings-tools');
+  const catalog=JSON.parse(await readFile(join(config.trusted,'tools.json'),'utf8'));
+  assert.equal(catalog.find(tool=>tool.name==='mcp_demo_delete').exposure,'direct','Permission denial must not change the global exposure switch');
   assert(session.getActiveToolNames().includes('tool_search'));
   const found=await session.getToolDefinition('tool_search').execute('search',{query:'mcp_demo_extra',limit:1});
   assert.deepEqual(found.details.loaded,['mcp_demo_extra']);
