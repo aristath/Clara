@@ -18,13 +18,13 @@ cp config.example.json config.json
 npm start
 ```
 
-Clone Clara with `git clone --branch pi --recurse-submodules https://github.com/aristath/Clara.git`.
+Clone Clara with `git clone --branch pi --recurse-submodules git@github.com:aristath/Clara.git`.
 For an existing checkout, run `git submodule update --init --recursive` before
 installing dependencies. Updates use `git pull --recurse-submodules`, followed by
 `git submodule update --init --recursive` to initialize newly added packages.
 The parent repository records the exact package revision to use.
-The private scratchpad and notebooks submodules use SSH and require an authorized
-GitHub SSH key. Their repository visibility is unchanged.
+Submodules use SSH and require a GitHub SSH key authorized for these repositories.
+Their repository visibility is unchanged.
 
 `node src/main.js --config /path/to/config.json` selects another configuration.
 Configuration and credentials belong outside Git. `dataRoot` defaults to
