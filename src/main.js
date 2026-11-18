@@ -11,7 +11,7 @@ let app;
 async function start(){
   let input={};
   try {input=JSON.parse(await readFile(configPath,'utf8'));}catch(error){if(error.code!=='ENOENT'||position>=0)throw error;}
-  const config={host:'127.0.0.1',port:3002,...input,configPath,revision,onReload:async()=>{await app.close();if(!closing)await start();}};
+  const config={host:'127.0.0.1',port:3000,...input,configPath,revision,onReload:async()=>{await app.close();if(!closing)await start();}};
   app=await createClara(config);
   app.server.listen(config.port,config.host,()=>console.log(`Clara: http://${config.host}:${app.server.address().port}`));
 }
