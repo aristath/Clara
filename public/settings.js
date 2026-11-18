@@ -122,30 +122,33 @@ async function subconscious(parent){
  const filename=input('text','');filename.placeholder='task-name.ts';filename.required=true;f.append(label('Filename',filename));
  const amount=number(1,0.001),unit=select(['seconds','minutes','hours','days','weeks','months'],'minutes'),type=select(['deterministic','inference'],'inference'),session=select(['fresh','continue'],'fresh');
  const row=el('div');row.className='settings-row';row.append(el('span','Every'),amount,unit);amount.setAttribute('aria-label','Schedule amount');unit.setAttribute('aria-label','Schedule unit');f.append(row,label('Task type',type),label('Inference session',session));
+ const startTime=input('time',''),quietWindow=input('text','');quietWindow.placeholder='For example, 30m; leave empty for no quiet requirement';f.append(label('Daily start (optional, replaces interval)',startTime),label('Quiet period (optional)',quietWindow));
  type.onchange=()=>session.disabled=type.value!=='inference';
  let writingHeader=false;
  const source=editor(f,'typescript','',()=>{if(!writingHeader)readHeader();});let tasks=[];
  function readHeader(){
    const header=source.value.match(/^\s*\/\*\*?([\s\S]*?)\*\//)?.[1]??'';
-   const fields=Object.fromEntries([...header.matchAll(/^\s*\*?\s*@([a-z]+)\s+([^\r\n]+)/gm)].map(m=>[m[1],m[2].trim()]));
+   const fields=Object.fromEntries([...header.matchAll(/^\s*\*?\s*@([a-z_]+)\s+([^\r\n]+)/gm)].map(m=>[m[1],m[2].trim()]));
    const every=fields.every?.match(/^(\d+(?:\.\d+)?)\s*(\w+)$/);
    if(every){let n=Number(every[1]),u=every[2].toLowerCase();if(u==='ms'||u.startsWith('millisecond')){n/=1000;u='seconds';}if(u==='y'||u.startsWith('year')){n*=12;u='months';}amount.value=n;unit.value=u.startsWith('month')?'months':u.startsWith('w')?'weeks':u.startsWith('d')?'days':u.startsWith('h')?'hours':u.startsWith('m')?'minutes':'seconds';}
    type.value=fields.mode??'inference';session.value=fields.session??'fresh';session.disabled=type.value!=='inference';
+   startTime.value=fields.start_time??'';quietWindow.value=fields.quiet_window??'';amount.disabled=unit.disabled=!!startTime.value;
  }
  function writeHeader(){
    let text=source.value;if(!/^\s*\/\*\*?/.test(text))text='/**\n */\n'+text;
    text=text.replace(/^(\s*\/\*\*?)([\s\S]*?)(\*\/)/,(_all,open,body,close)=>{
-     body=body.replace(/^[ \t]*\*?[ \t]*@(every|mode|session)[ \t]+[^\r\n]*(?:\r?\n|$)/gm,'');
-     return open+body.replace(/\s*$/,'\n * @every '+amount.value+' '+unit.value+'\n * @mode '+type.value+'\n * @session '+session.value+'\n ')+close;
+     body=body.replace(/^[ \t]*\*?[ \t]*@(every|start_time|quiet_window|mode|session)[ \t]+[^\r\n]*(?:\r?\n|$)/gm,'');
+     const schedule=startTime.value?'@start_time '+startTime.value:'@every '+amount.value+' '+unit.value;
+     return open+body.replace(/\s*$/,'\n * '+schedule+(quietWindow.value.trim()?'\n * @quiet_window '+quietWindow.value.trim():'')+'\n * @mode '+type.value+'\n * @session '+session.value+'\n ')+close;
    });
-   writingHeader=true;source.value=text;writingHeader=false;session.disabled=type.value!=='inference';
+   writingHeader=true;source.value=text;writingHeader=false;session.disabled=type.value!=='inference';amount.disabled=unit.disabled=!!startTime.value;
  }
- for(const control of [amount,unit,type,session])control.onchange=writeHeader;
+ for(const control of [amount,unit,type,session,startTime,quietWindow])control.onchange=writeHeader;
  amount.step='any';
  function choose(){const task=tasks.find(t=>t.name===picker.value);if(!task)return;filename.value=task.name;source.value=task.source;readHeader();if(task.error)$('settings-error').textContent=task.error;}
  async function list(name){tasks=(await api('/api/settings/tasks?user='+encodeURIComponent(owner.value))).items;picker.replaceChildren(...tasks.map(t=>{const o=el('option',t.name);o.value=t.name;return o;}));picker.value=name??tasks[0]?.name??'';if(tasks.length)choose();else{filename.value='';source.value='';}}
  picker.onchange=choose;owner.onchange=()=>list().catch(fail);
- actions(f,button('New task',()=>{filename.value='';source.value='/**\n * @every 1 minutes\n * @mode inference\n * @session fresh\n */\nexport default "";\n';type.value='inference';session.value='fresh';amount.value=1;unit.value='minutes';type.onchange();filename.focus();}),button('Delete task',async()=>{if(!filename.value||!confirm('Delete '+filename.value+'?'))return;await api('/api/settings/tasks?'+new URLSearchParams({user:owner.value,name:filename.value}),'DELETE');await list();$('settings-message').textContent='Task deleted.';}));
+ actions(f,button('New task',()=>{filename.value='';source.value='/**\n * @every 1 minutes\n * @mode inference\n * @session fresh\n */\nexport default "";\n';type.value='inference';session.value='fresh';amount.value=1;unit.value='minutes';startTime.value='';quietWindow.value='';amount.disabled=unit.disabled=false;type.onchange();filename.focus();}),button('Delete task',async()=>{if(!filename.value||!confirm('Delete '+filename.value+'?'))return;await api('/api/settings/tasks?'+new URLSearchParams({user:owner.value,name:filename.value}),'DELETE');await list();$('settings-message').textContent='Task deleted.';}));
  f.append(hint('The existing shared queue runs one task at a time and gives chats priority. Saving does not execute the code.'));saveButton(f,'Save task');await list();
 }
 async function tools(parent){
