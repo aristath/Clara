@@ -2,6 +2,7 @@
   "dataRoot": "~/.clara",
   "host": "127.0.0.1",
   "port": 3000,
+  "publicUrl": "https://clara.example.com",
   "modules": {
     "subconscious": {
       "enabled": true

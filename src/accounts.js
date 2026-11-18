@@ -22,7 +22,7 @@ export function cookieToken(request) {
 }
 export function sessionCookie(request, token) {
   // HTTP remains supported for the existing LAN deployment. TLS connections use Secure.
-  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? COOKIE_SECONDS : 0}${request.socket.encrypted ? '; Secure' : ''}`;
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? COOKIE_SECONDS : 0}${request.socket.encrypted || request.claraSecure ? '; Secure' : ''}`;
 }
 export function publicUser(user) { return { id: user.id, label: user.label, admin: user.admin, disabled: user.disabled }; }
 async function passwordHash(password, salt = randomBytes(16).toString('hex')) {

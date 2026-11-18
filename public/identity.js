@@ -1,4 +1,6 @@
 const media = document.createElement('a'); media.id = 'open-media-library';
+const connect = document.createElement('a'); connect.id = 'open-connect'; connect.href = '/connect'; connect.textContent = 'Connect';
+document.querySelector('#new-chat')?.before(connect);
 const footer = document.createElement('nav'); footer.id = 'sidebar-footer'; footer.setAttribute('aria-label', 'Sidebar shortcuts');
 for (const [href, label, icon] of [
   ['/settings', 'Settings', '<path d="M4 7h6m4 0h6M4 17h2m4 0h10"/><circle cx="12" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'],

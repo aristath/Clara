@@ -10,6 +10,8 @@ import { createTasks } from './tasks.js';
 import { MediaLibrary } from './media-library.js';
 import { Settings } from './settings.js';
 import { sharedDirectory } from './preferences.js';
+import { createServer } from 'node:http';
+import QRCode from 'qrcode';
 import { subconsciousEnabled, subconsciousClient, stopSubconscious } from './modules.js';
 
 const publicDir = new URL('../public/', import.meta.url);
@@ -94,6 +96,7 @@ export async function createClara(input, dependencies = {}) {
     ['/settings.js',['settings.js','text/javascript']], ['/settings.css',['settings.css','text/css']],
     ['/editor.js',['editor.js','text/javascript']],
     ['/voice.js',['voice.js','text/javascript']],
+    ['/connect.js', ['connect.js', 'text/javascript']],
   ]);
   async function html(response, name) {
     response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
@@ -139,7 +142,7 @@ export async function createClara(input, dependencies = {}) {
         if (active) redirect(response, '/'); else await html(response, 'login.html'); return true;
       }
       if (!active) {
-        if (method === 'GET' && (['/', '/account', '/media', '/services/audio', '/services/audio/'].includes(path)||path.startsWith('/settings'))) redirect(response, '/login');
+        if (method === 'GET' && (['/', '/account', '/connect', '/android.apk', '/media', '/services/audio', '/services/audio/'].includes(path)||path.startsWith('/settings'))) redirect(response, '/login');
         else json(response, 401, { error: 'Sign in to Clara.' });
         return true;
       }
@@ -187,7 +190,14 @@ export async function createClara(input, dependencies = {}) {
         response.setHeader('Set-Cookie', sessionCookie(request, ''));
         await app?.recheckConnections(); json(response, 200, { ok: true }); return true;
       }
-      if (path === '/api/mobile/pair' && method === 'POST') { json(response, 201, await accounts.pair(active)); return true; }
+      if (path === '/api/mobile/pair' && method === 'POST') {
+        if (!config.publicUrl) throw problem(503, 'Configure Clara’s public HTTPS address first.');
+        const origin = new URL(config.publicUrl);
+        if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw problem(503, 'Clara’s public address must be an HTTPS origin.');
+        const pair = await accounts.pair(active);
+        const uri = 'clara://pair?' + new URLSearchParams({ url: origin.origin, token: pair.token, exp: String(pair.expiresAt) });
+        json(response, 201, { uri, expiresAt: pair.expiresAt, qr: await QRCode.toString(uri, { type: 'svg', margin: 2 }) }); return true;
+      }
       if (path === '/api/accounts') {
         if (method === 'GET') json(response, 200, { users: await accounts.list(active) });
         else if (method === 'POST') json(response, 201, await accounts.create(await body(request), active));
@@ -200,6 +210,13 @@ export async function createClara(input, dependencies = {}) {
         await app?.recheckConnections(); json(response, 200, { user: updated }); return true;
       }
       if (path === '/account' && method === 'GET') { await html(response, 'account.html'); return true; }
+      if (path === '/connect' && method === 'GET') { await html(response, 'connect.html'); return true; }
+      if (path === '/android.apk' && method === 'GET') {
+        let apk;
+        try { apk = await readFile(join(config.dataRoot, 'shared/android/Clara.apk')); }
+        catch (error) { if (error.code === 'ENOENT') throw problem(404, 'The Android app has not been installed on this server.'); throw error; }
+        response.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': 'attachment; filename="Clara.apk"', 'Content-Length': apk.length }); response.end(apk); return true;
+      }
       const image = path.match(/^\/services\/images\/jobs\/([a-zA-Z0-9_-]+)\/(image|video)$/);
       if (image && ['GET', 'HEAD'].includes(method)) {
         const context = await userContext(active.user);
@@ -235,7 +252,14 @@ export async function createClara(input, dependencies = {}) {
     },
   }, dependencies);
   settings.context = async user => app.contextFor(await userContext(user));
+  // Reuse the existing tunnel's private origin port for this same application.
+  const tunnel = config.tunnelPort === undefined ? undefined : createServer((request, response) => {
+    request.claraSecure = true;
+    app.server.emit('request', request, response);
+  });
+  tunnel?.on('upgrade', (...args) => app.server.emit('upgrade', ...args));
   app.server.once('listening', () => {
+    tunnel?.listen(config.tunnelPort, '::1');
     tasks?.start();
     startingSubconscious = (async () => {
       for (const user of Object.values((await accounts.read()).users)) {
@@ -243,11 +267,14 @@ export async function createClara(input, dependencies = {}) {
       }
     })().catch(error => console.error(`Subconscious startup: ${error.message}`));
   });
-  return { ...app, accounts, profiles, tasks, settings,
+  return { ...app, accounts, profiles, tasks, settings, tunnel,
     async close() {
+      const tunnelClosed = tunnel ? new Promise(resolve => tunnel.close(resolve)) : Promise.resolve();
       clearTimeout(reloadTimer);
       await tasks?.close();
       await app.close();
+      tunnel?.closeAllConnections();
+      await tunnelClosed;
       await startingSubconscious;
       const results = await Promise.allSettled([...subconsciousClients.values()].map(stopSubconscious));
       for (const result of results) if (result.status === 'rejected') console.error(`Subconscious shutdown: ${result.reason.message}`);

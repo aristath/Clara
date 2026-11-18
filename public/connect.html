@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Connect · Clara</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/account.css"><script type="module" src="/connect.js"></script></head>
+<body><main class="account-page">
+  <nav><a href="/">Back to Clara</a><a href="/account">Your account</a></nav>
+  <h1>Connect the Android app</h1>
+  <p><a href="/android.apk" download="Clara.apk">Download the Android app</a></p>
+  <p id="identity"></p>
+  <p>Open Clara on your phone and scan this code to link it to your account.</p>
+  <button id="pair" type="button">Create pairing code</button>
+  <p id="message" role="status"></p>
+  <section id="pairing" hidden>
+    <img id="qr" class="pairing-qr" alt="Scan this pairing code with the Clara Android app">
+    <p>This code expires in five minutes and can be used once.</p>
+    <a id="open-app">Open in the Android app</a>
+  </section>
+</main></body></html>

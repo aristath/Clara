@@ -236,6 +236,12 @@ handoff flow: `/api/mobile/pair`, `/api/mobile/challenge`,
 signing key in Android Keystore and renews browser access without storing the
 password. Clearing application/browser data removes its local credentials.
 
+Open **Connect** to generate a five-minute, single-use pairing QR for your account.
+Set `publicUrl` to the public HTTPS origin used by the phone and include that
+hostname in `allowedHosts`. `tunnelPort`, when set, serves the same app on IPv6
+loopback for an existing HTTPS tunnel; it is not a separate public application.
+The native wrapper source and build instructions are in `apps/clara-app/`.
+
 ## Development
 
 Develop and test on the workstation. Tests use controlled providers and RPC

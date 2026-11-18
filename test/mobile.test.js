@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import WebSocket from 'ws';
+import { createClara } from '../src/application.js';
+import { request } from 'node:http';
+
+test('Connect pairs the signed-in account and the tunnel carries its web session and chat', { timeout: 15000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'clara-mobile-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const peer = fileURLToPath(import.meta.resolve('clara-chat/test/fixture-rpc.js'));
+  const app = await createClara({ dataRoot: root, host: '127.0.0.1', publicUrl: 'https://clara.example', tunnelPort: 0,
+    allowedHosts: ['127.0.0.1', 'clara.example', '[::1]'], tasks: { enabled: false } },
+    { spawn: (binary, args, options) => spawn(binary, [peer, ...args.slice(2)], { ...options, env: { ...options.env, PI_CODING_AGENT_DIR: options.cwd } }) });
+  t.after(() => app.close());
+  app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
+  if (!app.tunnel.listening) await once(app.tunnel, 'listening');
+  const base = `http://127.0.0.1:${app.server.address().port}`, tunnel = `http://[::1]:${app.tunnel.address().port}`;
+  const post = (path, value, extra = {}) => new Promise((resolve, reject) => {
+    const req = request(tunnel + path, { method: 'POST', headers: { Host: 'clara.example', 'Content-Type': 'application/json', ...extra } }, res => {
+      const chunks = []; res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => resolve(new Response(Buffer.concat(chunks), { status: res.statusCode, headers: res.headers })));
+    });
+    req.on('error', reject); req.end(JSON.stringify(value));
+  });
+  const setup = await post('/api/auth/setup', { id: 'owner', password: 'fixture-password' });
+  const desktopCookie = setup.headers.get('set-cookie').split(';')[0];
+  assert.match(setup.headers.get('set-cookie'), /; Secure/);
+  await mkdir(join(root, 'shared/android')); await writeFile(join(root, 'shared/android/Clara.apk'), 'fixture-apk');
+  assert.equal((await fetch(base + '/android.apk', { redirect: 'manual' })).status, 303);
+  const apk = await fetch(base + '/android.apk', { headers: { Cookie: desktopCookie } });
+  assert.equal(apk.status, 200); assert.equal(await apk.text(), 'fixture-apk');
+  assert.match(apk.headers.get('content-disposition'), /Clara\.apk/);
+  const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const context = await browser.newContext(), [name, value] = desktopCookie.split('=');
+  await context.addCookies([{ name, value, url: base }]);
+  const page = await context.newPage(); page.setDefaultTimeout(5000);
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base + '/connect'); await page.getByText('Connecting as owner.').waitFor();
+  await page.getByRole('button', { name: 'Create pairing code' }).click();
+  await page.waitForFunction(() => document.querySelector('#qr').naturalWidth > 0);
+  const uri = new URL(await page.locator('#open-app').getAttribute('href'));
+  assert.equal(uri.protocol, 'clara:'); assert.equal(uri.hostname, 'pair');
+  assert.equal(uri.searchParams.get('url'), 'https://clara.example');
+  assert.ok(Number(uri.searchParams.get('exp')) > Date.now());
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const key = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const challenge = await (await post('/api/mobile/challenge', { publicKey: key, pairingToken: uri.searchParams.get('token'), label: 'Fixture phone' })).json();
+  const proof = await (await post('/api/mobile/authenticate', { id: challenge.id, signature: sign('sha256', Buffer.from(challenge.message), privateKey).toString('base64') })).json();
+  const session = await fetch(tunnel + '/api/mobile/session', { method: 'POST', redirect: 'manual', headers: { Host: 'clara.example', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ handoff: proof.handoff }) });
+  assert.equal(session.status, 303); assert.equal(session.headers.get('location'), '/');
+  const cookie = session.headers.get('set-cookie').split(';')[0]; assert.ok(cookie.startsWith('clara_session='));
+  assert.match(session.headers.get('set-cookie'), /; Secure/);
+  const status = await (await fetch(tunnel + '/api/auth/status', { headers: { Host: 'clara.example', Cookie: cookie } })).json();
+  assert.equal(status.user.id, 'owner');
+  const ws = new WebSocket(tunnel.replace('http:', 'ws:') + '/chat', { origin: 'https://clara.example', headers: { Host: 'clara.example', Cookie: cookie } });
+  t.after(() => ws.terminate());
+  await new Promise((resolve, reject) => { ws.on('error', reject); ws.on('message', raw => { const value = JSON.parse(raw); if (value.type === 'snapshot' && value.state.connected) resolve(); }); });
+  ws.close(); await once(ws, 'close');
+  assert.equal((await post('/api/auth/logout', {}, { Cookie: cookie, Origin: 'https://clara.example' })).status, 200);
+  assert.equal((await post('/api/mobile/challenge', { publicKey: key })).status, 401);
+  assert.equal((await fetch(tunnel + '/api/auth/status', { headers: { Host: 'clara.example', Cookie: desktopCookie } })).status, 200);
+  assert.deepEqual(errors, []);
+});

@@ -29,6 +29,7 @@
     "pi-session-archive": "file:packages/pi-session-archive",
     "pi-songya": "file:packages/pi-songya",
     "pi-subconscious": "file:packages/pi-subconscious",
+    "qrcode": "1.5.4",
     "yaml": "2.9.0"
   },
   "devDependencies": {
