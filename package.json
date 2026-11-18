@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/main.js",
     "test": "node --test test/*.test.js",
-    "build": "esbuild ui/editor.js --bundle --format=esm --minify --outfile=public/editor.js && npm --prefix packages/pi-session-archive run build && npm --prefix packages/pi-songya run build"
+    "build": "esbuild ui/editor.js --bundle --format=esm --minify --outfile=public/editor.js && npm --prefix apps/clara-chat run build && npm --prefix packages/pi-session-archive run build && npm --prefix packages/pi-songya run build"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "6.2.5",
