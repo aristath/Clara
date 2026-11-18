@@ -35,6 +35,7 @@ test('scratchpad tab manages the signed-in user’s notes, retains failed drafts
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(() => { window.confirm = () => false; });
   const [name, value] = owner.split('='); await context.addCookies([{ name, value, url: base }]);
   const page = await context.newPage(), errors = [];
   page.on('pageerror', error => errors.push(error.message)); page.on('dialog', dialog => dialog.accept());
@@ -64,6 +65,10 @@ test('scratchpad tab manages the signed-in user’s notes, retains failed drafts
   await page.waitForURL(base + '/#inner-life/subconscious');
   await page.keyboard.press('ArrowRight'); await page.waitForURL(base + '/#inner-life/scratchpad');
   await page.locator('.scratchpad-note').getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Delete scratchpad note?' }).getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal((await api(path)).value.notes.length, 1);
+  await page.locator('.scratchpad-note').getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Delete scratchpad note?' }).getByRole('button', { name: 'Delete note', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('#scratchpad-summary').textContent === '0 notes');
   assert.equal((await api(path, 'POST', { action: 'edit', id: 1, content: 'deleted' })).response.status, 404);
   assert.deepEqual(errors, []);
