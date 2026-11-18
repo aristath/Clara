@@ -1,0 +1,16 @@
+[Unit]
+Description=Clara Pi chat
+Requires=clara-box.service
+After=network-online.target clara-box.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/clara
+ExecStart=/usr/bin/podman exec --user %u --env HOME=%h --env PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin --workdir %h/clara clara /usr/bin/node %h/clara/src/main.js
+ExecStop=-/usr/bin/podman exec --user %u clara /usr/bin/pkill -TERM -f "^/usr/bin/node %h/clara/src/main.js$"
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=infinity
+
+[Install]
+WantedBy=default.target

@@ -1,6 +1,6 @@
 # Clara
 
-Clara's Pi application. The previous Go application remains in `legacy/`.
+Clara's Pi application.
 
 The app uses the existing `clara-chat` web client and Pi RPC implementation.
 It adds household accounts and chooses the authenticated user's profile before
@@ -18,13 +18,19 @@ cp config.example.json config.json
 npm start
 ```
 
-Clone Clara with `git clone --branch pi --recurse-submodules git@github.com:aristath/Clara.git`.
+Clone Clara with `git clone --branch main --recurse-submodules git@github.com:aristath/Clara.git ~/clara`.
 For an existing checkout, run `git submodule update --init --recursive` before
 installing dependencies. Updates use `git pull --recurse-submodules`, followed by
 `git submodule update --init --recursive` to initialize newly added packages.
 The parent repository records the exact package revision to use.
 Submodules use SSH and require a GitHub SSH key authorized for these repositories.
 Their repository visibility is unchanged.
+
+The deployed checkout lives at `~/clara`; private runtime configuration remains
+outside Git. `deployment/clara-chat.service` runs this checkout. The native
+audio libraries under `packages/` are the source used by the standalone audio
+app's vendoring script. Evolution's current MCP wrappers live in
+`integrations/evolution/`.
 
 `node src/main.js --config /path/to/config.json` selects another configuration.
 Configuration and credentials belong outside Git. `dataRoot` defaults to

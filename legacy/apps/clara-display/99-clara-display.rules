@@ -1,7 +1,0 @@
-# Only the display brightness and the small white indicator are writable by the UI.
-ACTION=="add", SUBSYSTEM=="backlight", KERNEL=="backlight", RUN+="/bin/chgrp video /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"
-ACTION=="add", SUBSYSTEM=="leds", KERNEL=="white:indicator", RUN+="/bin/chgrp video /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"
-
-# This Mi A1's headset input holds KEY_VOLUMEUP down and floods the volume OSD.
-# Keep its physical volume buttons and audio routing; ignore only headset input.
-ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="xiaomi-tissot Headset Jack", ENV{LIBINPUT_IGNORE_DEVICE}="1"

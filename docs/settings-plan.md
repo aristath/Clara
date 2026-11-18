@@ -11,7 +11,7 @@ authorization on the server as well as in the UI.
 Use the current Clara/Pi implementation and existing companion apps. Do not
 restore legacy mechanisms, introduce a new configuration framework, or fork
 third-party extensions. Existing user data stays in its established profile
-folder. Keep the existing `legacy/` application outside this implementation.
+folder.
 
 Layout decisions have been delegated: use conservative, logical groupings and
 simple navigation. Filter pages and controls by role; do not create empty pages
