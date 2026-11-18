@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><title>Sign in · Clara</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/account.css"><script type="module" src="/auth.js"></script></head>
+<body class="auth-page"><main class="auth-panel">
+  <p class="brand">Clara</p><h1 id="title">Sign in</h1><p id="description">Your conversations, your space.</p>
+  <form id="login" hidden>
+    <label>Username<input name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" id="submit">Sign in</button>
+  </form>
+  <p id="message" role="status">Connecting to Clara…</p><button id="retry" type="button" hidden>Retry connection</button>
+</main></body></html>

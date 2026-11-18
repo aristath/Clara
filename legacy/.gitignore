@@ -1,0 +1,55 @@
+# Dependencies and build output
+node_modules
+.output
+.vercel
+.netlify
+.wrangler
+/build
+apps/*/dist
+/apps/clara-ui/web/generated/
+/apps/clara-ui/web/.build-assets/
+target
+apps/*/target
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+settings.json
+
+# Firebase SDK/CLI configuration generated from .env
+/.firebaserc
+/data/firebase.json
+/apps/clara-app/app/google-services.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Editor / scratch
+.opencode/sessions.json
+.opencode/.restart-pending
+tmp.py
+.ergon.studio/
+.claude/settings.local.json
+
+hardware/__pycache__/
+__pycache__/
+
+coverage/
+
+# External Go tools built from tools/go.mod
+/.bin/
+
+# Local opt-in model and browser qualification settings
+.test-config.json
+
+data/playbooks/visual-identity/.work/
