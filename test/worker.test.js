@@ -7,7 +7,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { Profiles } from '../src/profiles.js';
-import { runtimeFactory } from '../src/worker.js';
+import { runtimeFactory, createPrivateSession } from '../src/worker.js';
 import { pi } from '../src/pi.js';
 import { editQueue } from '../src/queue.js';
 
@@ -22,6 +22,34 @@ async function fixture(t) {
   const context = await profiles.context({ id: 'member', admin: false });
   return { root, profiles, context, cleanup };
 }
+
+test('private sessions inherit the source SOUL while retaining their own module selection', async t => {
+  const { profiles, context, cleanup } = await fixture(t);
+  const user = { id: 'member', admin: false };
+  const settings = await profiles.settings(user);
+  const alternate = join(context.workspace, 'alternate.md');
+  await writeFile(alternate, 'Synthetic alternate identity.');
+  settings.modularSoul.souls.alternate = alternate;
+  await profiles.settings(user, settings);
+  const source = pi.SessionManager.create(context.workspace, join(context.workspace, 'sessions'));
+  source.appendCustomEntry('pi-modular-soul:selection', { version: 1, soul: 'alternate', modules: ['foreground-only'] });
+  source.appendMessage({ role: 'user', content: 'Synthetic source', timestamp: 1 });
+  source.appendMessage({ role: 'assistant', content: [{ type: 'text', text: 'Synthetic reply' }], timestamp: 2 });
+  const sessionManager = pi.SessionManager.inMemory(context.workspace);
+  const options = { agentDir: context.agentDir, sessionManager, source: { file: source.getSessionFile(), entryId: source.getLeafId() }, tools: ['read'] };
+  const first = await createPrivateSession(options);
+  cleanup.push(() => first.session.dispose());
+  const selection = () => sessionManager.getBranch().findLast(entry => entry.type === 'custom' && entry.customType === 'pi-modular-soul:selection').data;
+  assert.deepEqual(selection(), { version: 1, soul: 'alternate', modules: [] });
+  sessionManager.appendCustomEntry('pi-modular-soul:selection', { version: 1, soul: 'alternate', modules: ['private-notes'] });
+  const resumed = await createPrivateSession(options);
+  cleanup.push(() => resumed.session.dispose());
+  assert.deepEqual(selection().modules, ['private-notes']);
+  const defaults = pi.SessionManager.inMemory(context.workspace);
+  const withoutSource = await createPrivateSession({ ...options, source: undefined, sessionManager: defaults });
+  cleanup.push(() => withoutSource.session.dispose());
+  assert.equal(defaults.getBranch().findLast(entry => entry.customType === 'pi-modular-soul:selection').data.soul, settings.modularSoul.defaultSoul);
+});
 
 test('the native RPC worker starts and reloads using its profile configuration without inference', { timeout: 10000 }, async t => {
   const { root, context, cleanup } = await fixture(t);
@@ -72,7 +100,7 @@ test('a user subconscious reuses the guarded native session factory and its own 
   const { startService } = await import(pathToFileURL(join(moduleRoot, 'service.js')));
   const worker = JSON.parse(await readFile(context.workerConfig, 'utf8'));
   const document = JSON.parse(await readFile(worker.subconsciousConfig, 'utf8'));
-  document.claraSubconscious.allowedTools = ['read', 'write', 'edit', 'ls'];
+  document.subconscious.allowedTools = ['read', 'write', 'edit', 'ls'];
   await writeFile(worker.subconsciousConfig, JSON.stringify(document));
   const config = loadConfig(worker.subconsciousConfig, { agentDir: worker.agentDir, sessionFactoryModule: fileURLToPath(new URL('../src/worker.js', import.meta.url)) });
   const service = await startService(config);

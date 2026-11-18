@@ -115,7 +115,7 @@ that allowlist automatically. The standalone image/video app remains the owner
 of its existing files and jobs when its Pi extension is disabled.
 
 Maintained packages read their options from the same `.pi/settings.json`:
-`presence`, `songya`, `imageWorkbench`, `claraSubconscious`, and `todos`. Pi merges
+`presence`, `songya`, `imageWorkbench`, `subconscious`, and `todos`. Pi merges
 shared defaults with these personal settings. Relative package paths resolve from
 the profile working directory. No per-package Pi configuration files are generated.
 Presence supports a direct journal `directory`; Songya uses a store inside the
@@ -169,7 +169,7 @@ Clara starts and stops the existing per-user coordinators. A separate
 owner's files and shared inference server; shutdown lets accepted work finish.
 New profiles start paused and existing pause settings are retained.
 
-Detailed options remain in `claraSubconscious` in each profile's existing
+Detailed options remain in `subconscious` in each profile's existing
 `.pi/settings.json`, editable through Clara's account settings. No additional
 module settings file is needed. The administrator switch controls activation
 independently of personal package lists. Clara uses the bundled checkout for the

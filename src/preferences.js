@@ -14,7 +14,7 @@ export function householdSettings(personal, shared) {
   for (const key of globalKeys) { delete settings[key]; if (shared[key] !== undefined) settings[key]=shared[key]; }
   settings.presence = { ...settings.presence, contextMessages:shared.presence?.contextMessages ?? 5 };
   settings.songya = personal.songya?.map(store => ({ ...store, recallEnabled: store.recallEnabled !== false && shared.clara?.memoryRecallEnabled !== false }));
-  settings.claraSubconscious = { ...settings.claraSubconscious, model:null };
+  settings.subconscious = { ...settings.subconscious, model:null };
   return settings;
 }
 export function toolAllowed(policy, name) {

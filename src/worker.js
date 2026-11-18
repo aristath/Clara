@@ -36,6 +36,7 @@ export function restrictedTools(root, documentation = []) {
 }
 
 export async function runtimeFactory(config, { privateExtension, privateConfig, settingsOverrides } = {}) {
+  if (privateExtension) config = { ...config, private: true };
   const { FileSettingsStorage } = await piInternal('./core/settings-manager.js');
   const files = new Files(config.workspace);
   await mkdir(config.agentDir, { recursive: true, mode: 0o700 });
@@ -93,13 +94,13 @@ export async function runtimeFactory(config, { privateExtension, privateConfig, 
           for (const root of Object.values(memory.roots ?? {})) await files.path(root, true);
         }
         const paths = [
-          settings.presence?.directory, settings.presence?.root, settings.imageWorkbench?.outputDir, settings.claraSubconscious?.dataDir, settings.todos?.storeDirectory];
+          settings.presence?.directory, settings.presence?.root, settings.imageWorkbench?.outputDir, settings.subconscious?.dataDir, settings.todos?.storeDirectory];
         for (const path of paths) if (path) await files.path(path, true);
       }
       settingsManager.applyOverrides({ ...householdSettings(settings, defaults), sessionDir: config.sessionRoot,
         packages: modulePackages(config.admin ? settings.packages ?? packages : config.regularPackages, config),
         ...(!config.admin && settings.imageWorkbench ? { imageWorkbench: { ...settings.imageWorkbench, allowedRoot: config.workspace } } : {}),
-        claraSubconscious: { ...settings.claraSubconscious, configPath: join(config.workspace, '.pi/settings.json'),
+        subconscious: { ...settings.subconscious, configPath: join(config.workspace, '.pi/settings.json'),
           sessionFactoryModule: fileURLToPath(import.meta.url), agentDir: config.agentDir },
       });
     };
@@ -215,6 +216,14 @@ export async function runtimeFactory(config, { privateExtension, privateConfig, 
 export async function createPrivateSession(options, { privateExtension } = {}) {
   const config = JSON.parse(await readFile(join(options.agentDir, 'runtime', 'worker.json'), 'utf8'));
   config.private = true;
+  const manager = options.sessionManager;
+  if (!manager.getBranch().some(entry => entry.type === 'custom' && entry.customType === 'pi-modular-soul:selection')) {
+    const source = options.source?.file && SessionManager.open(options.source.file);
+    const selected = source && source.getBranch(options.source.entryId).findLast(entry => entry.type === 'custom' && entry.customType === 'pi-modular-soul:selection');
+    const settings = JSON.parse(await readFile(join(options.agentDir, 'settings.json'), 'utf8'));
+    const soul = selected?.data?.soul ?? settings.modularSoul?.defaultSoul;
+    if (typeof soul === 'string') manager.appendCustomEntry('pi-modular-soul:selection', { version: 1, soul, modules: [] });
+  }
   delete config.allowedTools;
   if(options.privateConfig){
     const shared=config.defaultsDir?JSON.parse(await readFile(join(config.defaultsDir,'settings.json'),'utf8')):{};

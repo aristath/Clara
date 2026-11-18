@@ -16,7 +16,7 @@ export const PERSONAL_FIELDS = new Set([
   'hideThinkingBlock', 'showCacheMissNotices', 'steeringMode', 'followUpMode', 'transport', 'httpIdleTimeoutMs',
   'compaction', 'branchSummary', 'retry', 'images', 'enabledModels', 'cacheWarming', 'markdown',
   'theme', 'tuiMode', 'doubleEscapeAction', 'quietStartup', 'terminal', 'modularSoul', 'messageTime',
-  'presence', 'songya', 'imageWorkbench', 'claraSubconscious', 'todos',
+  'presence', 'songya', 'imageWorkbench', 'subconscious', 'todos',
 ]);
 export function personalSettings(value, admin = false) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw problem(400, 'Pi settings must be a JSON object.');
@@ -56,7 +56,10 @@ export class Profiles {
           presence: { directory: join(workspace, 'presence'), root: workspace, user: user.id, defaultUser: user.id, agentUser: 'clara', contextMessages: 5 },
           songya: [{ store: join(workspace, 'songya'), user: user.id, recallEnabled: true, roots: {} },
             { store: join(this.root, 'users', 'clara', 'songya'), user: 'clara', recallEnabled: true, roots: {} }],
-          claraSubconscious: { dataDir: join(workspace, 'subconscious'), initiallyPaused: true },
+          subconscious: { dataDir: join(workspace, 'subconscious'), initiallyPaused: true,
+            allowedTools: ['read', 'ls', 'find', 'grep', 'type_configuration', 'prepare_memory',
+              'search_memory', 'read_memory', 'memory_timeline', 'compose_story',
+              'save_memory', 'save_entity', 'save_topic', 'save_story', 'presence_read', 'presence_write'] },
         };
         if (this.config.todoApp) {
           const source = await this.json(expand(this.config.todoApp.configPath));
