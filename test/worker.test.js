@@ -103,6 +103,26 @@ test('the shared model wins over personal preferences on a fresh worker runtime'
   assert.equal(second.session.model.id,'controlled');
 });
 
+test('task settings survive saves and reloads without writing the profile or shared configuration', async t => {
+  const {context}=await fixture(t),config=JSON.parse(await readFile(context.workerConfig,'utf8'));
+  const profilePath=join(context.workspace,'.pi/settings.json'),sharedPath=join(config.defaultsDir,'settings.json');
+  const profileBefore=await readFile(profilePath,'utf8'),sharedBefore=await readFile(sharedPath,'utf8');
+  const settingsOverrides={songya:[{user:'task',store:'./task-memory',recallEnabled:false}],
+    modularSoul:{defaultSoul:'task',souls:{task:'./task-soul.md'}}};
+  const result=await (await runtimeFactory(config,{settingsOverrides}))({sessionManager:pi.SessionManager.inMemory(config.workspace)});
+  t.after(()=>result.session.dispose());
+  const settings=result.services.settingsManager;
+  assert.deepEqual(settings.getSettings().songya,settingsOverrides.songya);
+  assert.equal(settings.getSettings().modularSoul.defaultSoul,'task');
+  assert.ok(settings.getSettings().modularSoul.souls.default);
+  settings.setTheme('light');await settings.flush();await settings.reload();
+  assert.deepEqual(settings.getSettings().songya,settingsOverrides.songya);
+  assert.equal(settings.getSettings().modularSoul.defaultSoul,'task');
+  assert.equal(settings.getSettings().theme,'light');
+  assert.equal(await readFile(profilePath,'utf8'),profileBefore);
+  assert.equal(await readFile(sharedPath,'utf8'),sharedBefore);
+});
+
 
 test('editing and steering native queued messages preserves images and rejects stale edits',async t=>{
   const {context}=await fixture(t),config=JSON.parse(await readFile(context.workerConfig,'utf8'));

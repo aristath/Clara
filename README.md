@@ -196,6 +196,10 @@ Each user's `tasks/` directory contains JS or TS task files with schedule header
 One scheduler in the Clara application serves every user. It runs one due task
 at a time and gives all frontend chats priority between calls. Inference runs
 through native Pi in the owner's profile, with that owner's SOUL and settings.
+An inference task may export a `settings` object to override that session's Pi
+configuration, including extension settings and SOUL selection. Overrides use
+Pi's native merge rules and an in-memory settings manager. They do not rewrite
+the profile's configuration, and household model and permission controls apply.
 
 The `scheduled-tasks` skill in `pi-subconscious` documents the file format
 and provides generic examples. No personal tasks are installed by default.

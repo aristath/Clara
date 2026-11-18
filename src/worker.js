@@ -35,7 +35,7 @@ export function restrictedTools(root, documentation = []) {
   ];
 }
 
-export async function runtimeFactory(config, { privateExtension, privateConfig } = {}) {
+export async function runtimeFactory(config, { privateExtension, privateConfig, settingsOverrides } = {}) {
   const { FileSettingsStorage } = await piInternal('./core/settings-manager.js');
   const files = new Files(config.workspace);
   await mkdir(config.agentDir, { recursive: true, mode: 0o700 });
@@ -58,7 +58,7 @@ export async function runtimeFactory(config, { privateExtension, privateConfig }
   return async ({ sessionManager, sessionStartEvent }) => {
     let session;
     const storage = new FileSettingsStorage(config.workspace, config.agentDir);
-    const settingsManager = SettingsManager.fromStorage({
+    let settingsManager = SettingsManager.fromStorage({
       withLock(scope, operation) {
         storage.withLock('project', raw => {
           const document = JSON.parse(raw ?? '{}');
@@ -77,6 +77,11 @@ export async function runtimeFactory(config, { privateExtension, privateConfig }
         });
       },
     }, { projectTrusted: true });
+    if (settingsOverrides !== undefined) {
+      settingsManager.applyOverrides(settingsOverrides);
+      // Extension saves and resource reloads stay local to this task session.
+      settingsManager = SettingsManager.inMemory(settingsManager.getSettings(), { projectTrusted: true });
+    }
     const sanitize = async () => {
       const settings = settingsManager.getSettings();
       if (!config.admin) {

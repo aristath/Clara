@@ -34,7 +34,7 @@ test('native task workers use each owner’s SOUL and permissions with the share
         api:'controlled-tasks',apiKey:'controlled-key',baseUrl:'https://controlled.invalid',
         models:['alpha','beta'].map(id=>({id,name:id,reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:32768,maxTokens:4096})),
         streamSimple(model,context){
-          appendFileSync(join(cwd,'tasks/observed.jsonl'),JSON.stringify({model:model.id,system:JSON.stringify(context.messages.filter(x=>x.role==='system')),users:context.messages.filter(x=>x.role==='user').length,tools:context.messages.filter(x=>x.role==='system').flatMap(x=>x.toolsAdded??[]).map(x=>x.name)})+'\\n');
+          appendFileSync(join(cwd,'tasks/observed.jsonl'),JSON.stringify({model:model.id,songya:api.getSettings().songya,system:JSON.stringify(context.messages.filter(x=>x.role==='system')),users:context.messages.filter(x=>x.role==='user').length,tools:context.messages.filter(x=>x.role==='system').flatMap(x=>x.toolsAdded??[]).map(x=>x.name)})+'\\n');
           const stream=createAssistantMessageEventStream();
           const message={role:'assistant',content:[{type:'text',text:'Controlled task completed.'}],api:model.api,provider:model.provider,model:model.id,usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'stop',timestamp:Date.now()};
           const boundary=JSON.stringify(context.messages.findLast(x=>x.role==='user')).includes('EXERCISE_TOOL_BOUNDARY');
@@ -100,4 +100,25 @@ test('native task workers use each owner’s SOUL and permissions with the share
   scheduler.gate.remove('frontend');await running;
   assert.equal((await readFile(join(owner.folder,'tasks/observed.jsonl'),'utf8')).trim().split('\n').length,before+2);
   assert.equal(scheduler.errors.size,0);
+
+  await unlink(join(owner.folder,'tasks/boundary.js'));
+  await writeFile(join(owner.folder,'task-soul.md'),'You are the synthetic task identity. SOUL_MARKER_TASK.');
+  const profilePath=join(owner.folder,'.pi/settings.json'), sharedPath=join(defaults,'settings.json');
+  const profileBefore=await readFile(profilePath,'utf8'),sharedBefore=await readFile(sharedPath,'utf8');
+  const overrides={
+    modularSoul:{defaultSoul:'task',souls:{task:'./task-soul.md'}},
+    songya:[{user:'task',store:'./task-memory',recallEnabled:false}],
+    defaultTools:['read'],defaultModel:'beta',
+  };
+  await writeFile(join(owner.folder,'tasks/overrides.js'),source('fresh')+`\nexport const settings = ${JSON.stringify(overrides)};`);
+  await scheduler.pending();time+=300001;await scheduler.tick();
+  assert.equal(scheduler.errors.size,0);
+  const observed=JSON.parse((await readFile(join(owner.folder,'tasks/observed.jsonl'),'utf8')).trim().split('\n').at(-1));
+  assert(observed.system.includes('SOUL_MARKER_TASK'));
+  assert(!observed.system.includes('SOUL_MARKER_ALPHA'));
+  assert.deepEqual(observed.songya,overrides.songya);
+  assert.equal(observed.model,'alpha');
+  assert.equal(observed.tools.includes('bash'),false);
+  assert.equal(await readFile(profilePath,'utf8'),profileBefore);
+  assert.equal(await readFile(sharedPath,'utf8'),sharedBefore);
 });
