@@ -54,7 +54,8 @@ export class Profiles {
           ...personalSettings(defaults, user.admin),
           sessionDir: join(workspace, 'sessions'), modularSoul: { defaultSoul: 'default', souls: { default: join(workspace, 'SOUL.md') } },
           presence: { directory: join(workspace, 'presence'), root: workspace, user: user.id, defaultUser: user.id, agentUser: 'clara', contextMessages: 5 },
-          songya: { store: join(workspace, 'memories'), user: user.id, agentUser: 'clara', recallEnabled: true, roots: {} },
+          songya: [{ store: join(workspace, 'songya'), user: user.id, recallEnabled: true, roots: {} },
+            { store: join(this.root, 'users', 'clara', 'songya'), user: 'clara', recallEnabled: true, roots: {} }],
           claraSubconscious: { dataDir: join(workspace, 'subconscious'), initiallyPaused: true },
         };
         if (this.config.todoApp) {

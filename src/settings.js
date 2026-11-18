@@ -35,7 +35,7 @@ export class Settings {
     const {SETTINGS_DEFAULTS}=await piInternal('./core/settings-defaults.js');
     const result={user,personal:{defaultThinkingLevel:personal.defaultThinkingLevel??'',imageWorkbench:{characterId:personal.imageWorkbench?.characterId??''}},
       model:{provider:shared.defaultProvider,id:shared.defaultModel},defaults:{compaction:SETTINGS_DEFAULTS.compaction,retry:SETTINGS_DEFAULTS.retry},pending:this.pending===true};
-    if(user.admin){const application=await this.application();Object.assign(result,{shared,sharedHash:hash(JSON.stringify(shared)),application,applicationHash:hash(JSON.stringify(application)),users:await this.users(),models:await this.models(),links:{songya:personal.songya?.adminUrl}});}
+    if(user.admin){const application=await this.application();Object.assign(result,{shared,sharedHash:hash(JSON.stringify(shared)),application,applicationHash:hash(JSON.stringify(application)),users:await this.users(),models:await this.models(),links:{songya:personal.songya?.[0]?.adminUrl}});}
     else result.models=(await this.models()).filter(m=>m.provider===shared.defaultProvider&&m.id===shared.defaultModel);
     return result;
   }

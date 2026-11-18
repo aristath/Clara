@@ -89,8 +89,8 @@ async function soul(parent){
  f.append(hint('All edits are saved to your existing SOUL.md. After editing the full source, save it to refresh the module list.'));saveButton(f,'Save SOUL');
 }
 function memory(parent){
- const f=form(parent,async()=>{const value=shared();value.songya={...value.songya,recallEnabled:recall.querySelector('input').checked};value.presence={...value.presence,contextMessages:Number(count.value)};await save({shared:value});});
- const recall=check('Recall relevant memories automatically',state.shared.songya?.recallEnabled!==false),count=number(state.shared.presence?.contextMessages??5);
+ const f=form(parent,async()=>{const value=shared();value.clara={...value.clara,memoryRecallEnabled:recall.querySelector('input').checked};value.presence={...value.presence,contextMessages:Number(count.value)};await save({shared:value});});
+ const recall=check('Recall relevant memories automatically',state.shared.clara?.memoryRecallEnabled!==false),count=number(state.shared.presence?.contextMessages??5);
  f.append(recall,hint('Direct memory tools remain available when automatic recall is off.'),label('Presence entries included in context',count));saveButton(f);
  external(parent,'Open Songya retrieval settings',appURL(state.links?.songya,8664));
 }

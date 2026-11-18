@@ -81,7 +81,13 @@ export async function runtimeFactory(config, { privateExtension, privateConfig }
       const settings = settingsManager.getSettings();
       if (!config.admin) {
         for (const path of Object.values(settings.modularSoul?.souls ?? {})) await files.path(path, true);
-        const paths = [settings.songya?.store, settings.songya?.config, ...Object.values(settings.songya?.roots ?? {}),
+        const sharedMemory = join(dirname(config.workspace), 'clara', 'songya');
+        for (const memory of settings.songya ?? []) {
+          if (resolve(memory.store) !== sharedMemory) await files.path(memory.store, true);
+          if (memory.config) await files.path(memory.config, true);
+          for (const root of Object.values(memory.roots ?? {})) await files.path(root, true);
+        }
+        const paths = [
           settings.presence?.directory, settings.presence?.root, settings.imageWorkbench?.outputDir, settings.claraSubconscious?.dataDir, settings.todos?.storeDirectory];
         for (const path of paths) if (path) await files.path(path, true);
       }
@@ -107,14 +113,17 @@ export async function runtimeFactory(config, { privateExtension, privateConfig }
       if (manifest.name !== 'pi-songya') continue;
       try {
         const { invokeNative, loadConfig } = await import(pathToFileURL(join(source, 'src/client.ts')));
-        const memory = await loadConfig(config.agentDir, config.workspace, settingsManager.getSettings());
+        const memories = await loadConfig(config.agentDir, config.workspace, settingsManager.getSettings());
         const receiptPath = join(config.agentDir, 'songya-store.json');
-        let receipt;
-        try { receipt = JSON.parse(await readFile(receiptPath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-        if (!receipt) {
+        let initialized;
+        try { initialized = JSON.parse(await readFile(receiptPath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+        initialized ??= { stores: [] };
+        for (const memory of memories) {
+          if (initialized.stores.includes(memory.store)) continue;
           const reply = await invokeNative({ store: memory.store, user: memory.user, operation: 'initialize_store', roots: {}, args: {} });
           if (reply.error) throw new Error(reply.error);
-          await publishJSON(receiptPath, { store: memory.store });
+          initialized.stores.push(memory.store);
+          await publishJSON(receiptPath, initialized);
         }
       } catch { warnings.push('Your memory store is temporarily unavailable. Existing memories have been preserved.'); }
     }
