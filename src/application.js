@@ -245,6 +245,10 @@ export async function createClara(input, dependencies = {}) {
     }
   }
   app = await createApplication({ ...config, handleRequest,
+    // WebView posts its one-use handoff from an initially empty document.
+    // This endpoint authenticates the handoff, never an ambient login cookie.
+    allowCrossOriginRequest: request => request.method === 'POST' && request.url.split('?')[0] === '/api/mobile/session' &&
+      (!request.headers.origin || request.headers.origin === 'null' || request.headers.origin === config.publicUrl),
     authorizeConnection: async request => !!await identity(request),
     resolveContext: async request => {
       const { user } = await requireIdentity(request);

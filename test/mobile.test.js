@@ -28,7 +28,7 @@ test('Connect pairs the signed-in account and the tunnel carries its web session
       const chunks = []; res.on('data', chunk => chunks.push(chunk));
       res.on('end', () => resolve(new Response(Buffer.concat(chunks), { status: res.statusCode, headers: res.headers })));
     });
-    req.on('error', reject); req.end(JSON.stringify(value));
+    req.on('error', reject); req.end(typeof value === 'string' ? value : JSON.stringify(value));
   });
   const setup = await post('/api/auth/setup', { id: 'owner', password: 'fixture-password' });
   const desktopCookie = setup.headers.get('set-cookie').split(';')[0];
@@ -55,9 +55,11 @@ test('Connect pairs the signed-in account and the tunnel carries its web session
   const key = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   const challenge = await (await post('/api/mobile/challenge', { publicKey: key, pairingToken: uri.searchParams.get('token'), label: 'Fixture phone' })).json();
   const proof = await (await post('/api/mobile/authenticate', { id: challenge.id, signature: sign('sha256', Buffer.from(challenge.message), privateKey).toString('base64') })).json();
-  const session = await fetch(tunnel + '/api/mobile/session', { method: 'POST', redirect: 'manual', headers: { Host: 'clara.example', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ handoff: proof.handoff }) });
+  const session = await post('/api/mobile/session', new URLSearchParams({ handoff: proof.handoff }).toString(), { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'null', 'Sec-Fetch-Site': 'cross-site' });
   assert.equal(session.status, 303); assert.equal(session.headers.get('location'), '/');
   const cookie = session.headers.get('set-cookie').split(';')[0]; assert.ok(cookie.startsWith('clara_session='));
+  assert.equal((await post('/api/accounts', {}, { Cookie: desktopCookie, Origin: 'null', 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  assert.equal((await post('/api/mobile/session', {}, { Origin: 'https://other.example', 'Sec-Fetch-Site': 'cross-site' })).status, 403);
   assert.match(session.headers.get('set-cookie'), /; Secure/);
   const status = await (await fetch(tunnel + '/api/auth/status', { headers: { Host: 'clara.example', Cookie: cookie } })).json();
   assert.equal(status.user.id, 'owner');
