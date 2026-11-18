@@ -13,6 +13,7 @@ import { sharedDirectory } from './preferences.js';
 import { createServer } from 'node:http';
 import QRCode from 'qrcode';
 import { subconsciousEnabled, subconsciousClient, stopSubconscious } from './modules.js';
+import { readScratchpad, scratchpadPath, addNote, editNote, removeNote } from 'pi-scratchpad/store';
 
 const publicDir = new URL('../public/', import.meta.url);
 const chatPublic = new URL('../public/', import.meta.resolve('clara-chat/src/server.js'));
@@ -179,6 +180,22 @@ export async function createClara(input, dependencies = {}) {
       if(await settings.handle(request,response,url,active.user,body))return true;
       if (path === '/media' && method === 'GET'&&!url.searchParams.has('source')) { await html(response, 'media-library.html'); return true; }
       if (path.startsWith('/api/media') && await media.handle(request, response, url, active.user, body)) return true;
+      if (path === '/inner-life/scratchpad') {
+        if (config.modules?.scratchpad?.enabled !== true) throw problem(409, 'The scratchpad module is disabled in Clara configuration.');
+        const { workspace, guard } = await profiles.initialize(active.user);
+        await guard.path('.scratchpad.json', true);
+        if (method === 'GET') json(response, 200, await readScratchpad(await scratchpadPath(workspace)));
+        else if (method === 'POST') {
+          const input = await body(request);
+          if (!input || !['create', 'edit', 'delete'].includes(input.action)) throw problem(400, 'Choose create, edit or delete.');
+          if (input.action !== 'create' && (!Number.isSafeInteger(input.id) || input.id < 1)) throw problem(400, 'Choose a valid note id.');
+          if (input.action !== 'delete' && (typeof input.content !== 'string' || !input.content.trim())) throw problem(400, 'Enter note content.');
+          const result = input.action === 'create' ? await addNote(workspace, input.content)
+            : input.action === 'edit' ? await editNote(workspace, input.id, input.content) : await removeNote(workspace, input.id);
+          json(response, 200, result);
+        } else throw problem(405, 'Use GET or POST.');
+        return true;
+      }
       if (path.startsWith('/inner-life/subconscious') && !subconsciousEnabled(config)) {
         json(response, 409, { error: 'The subconscious module is disabled in Clara configuration.' }); return true;
       }
