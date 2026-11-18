@@ -14,6 +14,7 @@ import { createServer } from 'node:http';
 import QRCode from 'qrcode';
 import { subconsciousEnabled, subconsciousClient, stopSubconscious } from './modules.js';
 import { readScratchpad, scratchpadPath, addNote, editNote, removeNote } from 'pi-scratchpad/store';
+import { inspectTasks } from './task-inspector.js';
 
 const publicDir = new URL('../public/', import.meta.url);
 const chatPublic = new URL('../public/', import.meta.resolve('clara-chat/src/server.js'));
@@ -180,6 +181,12 @@ export async function createClara(input, dependencies = {}) {
       if(await settings.handle(request,response,url,active.user,body))return true;
       if (path === '/media' && method === 'GET'&&!url.searchParams.has('source')) { await html(response, 'media-library.html'); return true; }
       if (path.startsWith('/api/media') && await media.handle(request, response, url, active.user, body)) return true;
+      if (['/inner-life/tasks', '/inner-life/tasks/conversation'].includes(path)) {
+        if (method !== 'GET') throw problem(405, 'Use GET.');
+        const id = path.endsWith('/conversation') ? url.searchParams.get('id') : null;
+        if (path.endsWith('/conversation') && !id) throw problem(400, 'Choose a task session.');
+        json(response, 200, await inspectTasks(profiles, active.user, tasks, id, url.searchParams.get('offset'))); return true;
+      }
       if (path === '/inner-life/scratchpad') {
         if (config.modules?.scratchpad?.enabled !== true) throw problem(409, 'The scratchpad module is disabled in Clara configuration.');
         const { workspace, guard } = await profiles.initialize(active.user);
