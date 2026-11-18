@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 let user, rows = [], total = 0, page = 1, current, version = 0, pendingDelete = [], capabilities, referenceRows = [], submitting = false, requestId;
 const selected = new Map();
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c/4).toString(16));
-let regeneration;
+let regeneration, navigating = false;
 const formatSize = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes/1024).toFixed(1)} KiB` : `${(bytes/1048576).toFixed(1)} MiB`;
 const node = (tag, text, className) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (className) e.className = className; return e; };
 async function api(path, options = {}) {
@@ -60,15 +60,16 @@ $('refresh').onclick=()=>{void load();void jobs();};
 document.querySelector('.library-menu').addEventListener('click',event=>{if(event.target.closest('button'))event.currentTarget.open=false;});
 $('select-page').onchange=()=>{for(const row of rows){if($('select-page').checked)selected.set(row.id,row);else selected.delete(row.id);}render();};
 async function openPreview(id){
-  $('preview-error').textContent=''; const row=await api('/api/media/'+id);current=row;
-  $('preview-title').textContent=row.filename; const content=$('preview-content');content.replaceChildren();
+  $('preview-error').textContent=''; const row=await api('/api/media/'+id);
+  const content=$('preview-content');content.replaceChildren();
   if(['image','video','audio'].includes(row.kind)){
     const media=node(row.kind==='image'?'img':row.kind);media.src=row.url;
-    if(row.kind==='image')media.alt=row.filename;else{media.controls=true;media.preload='metadata';}content.append(media);
+    if(row.kind==='image')media.alt=row.filename;else{media.controls=true;media.preload='metadata';if(row.kind==='video')media.loop=true;}content.append(media);
   } else if(/^(text\/|application\/(json|xml))/.test(row.mimeType)) {
     const response=await fetch(row.url+'&text=1',{headers:{'X-Clara-User':user.id}});if(!response.ok)throw Error('Could not preview this file.');
     content.append(node('pre',await response.text()));if(row.sizeBytes>65536)content.append(node('p','Showing the first 64 KiB. Download to read the complete file.','muted'));
   } else content.append(node('p','Download this file to open it.'));
+  current=row;$('preview-title').textContent=row.filename;
   $('preview-description').textContent=row.description;$('preview-tags').textContent=[...row.people,...row.tags].join(' · ');
   $('request-details').hidden=!row.request;$('request-details').open=false;$('request-json').textContent=row.request?JSON.stringify(row.request,null,2):'';
   $('download').href=row.url+'&download=1';$('download').download=row.filename;
@@ -77,11 +78,24 @@ async function openPreview(id){
   if(!$('preview').open)$('preview').showModal();
 }
 async function navigate(direction){
+  if(navigating)return;navigating=true;
+  try{
   let index=rows.findIndex(r=>r.id===current.id)+direction;
   if(index<0){page--;await load();index=rows.length-1;}else if(index>=rows.length){page++;await load();index=0;}
   if(rows[index])await openPreview(rows[index].id);
+  }finally{navigating=false;}
 }
 $('preview-prev').onclick=()=>navigate(-1).catch(e=>error('preview-error',e));$('preview-next').onclick=()=>navigate(1).catch(e=>error('preview-error',e));
+$('preview').addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.target.isContentEditable||event.target.closest('input,textarea,select')||[...document.querySelectorAll('dialog[open]')].some(dialog=>dialog!==$('preview')))return;
+  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+    event.preventDefault();const button=$(event.key==='ArrowLeft'?'preview-prev':'preview-next');if(!button.disabled)button.click();
+  }else if(event.key===' '){
+    const video=$('preview-content').querySelector('video');if(!video)return;
+    event.preventDefault();if(event.repeat)return;
+    if(video.paused)void video.play().catch(e=>{if(video.isConnected)error('preview-error',e);});else video.pause();
+  }
+});
 $('copy-link').onclick=async()=>{try{const link=new URL(current.url,location.href).href;if(navigator.clipboard)await navigator.clipboard.writeText(link);else{const field=node('textarea');field.value=link;$('preview').append(field);field.select();const copied=document.execCommand('copy');field.remove();if(!copied)throw Error('Could not copy this link.');}$('preview-error').textContent='Link copied.';}catch(e){error('preview-error',e);}};
 $('edit').onclick=()=>{
   for(const field of ['filename','description','people','tags'])$('edit-form').elements[field].value=Array.isArray(current[field])?current[field].join(', '):current[field];
