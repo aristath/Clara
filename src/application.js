@@ -139,11 +139,39 @@ export async function createClara(input, dependencies = {}) {
         if (active) redirect(response, '/'); else await html(response, 'login.html'); return true;
       }
       if (!active) {
-        if (method === 'GET' && (['/', '/account', '/media'].includes(path)||path.startsWith('/settings'))) redirect(response, '/login');
+        if (method === 'GET' && (['/', '/account', '/media', '/services/audio', '/services/audio/'].includes(path)||path.startsWith('/settings'))) redirect(response, '/login');
         else json(response, 401, { error: 'Sign in to Clara.' });
         return true;
       }
       response.setHeader('Set-Cookie', sessionCookie(request, cookieToken(request)));
+      if (path === '/services/audio' || path.startsWith('/services/audio/')) {
+        if (!active.user.admin) throw problem(403, 'Administrator access required.');
+        if (path === '/services/audio') { redirect(response, '/services/audio/'); return true; }
+        const service = (await settings.shared()).claraAudio;
+        if (!service?.baseUrl || !service.token) throw problem(503, 'The audio app is not configured.');
+        const target = path.slice('/services/audio'.length) + url.search;
+        if (target.startsWith('/api/session')) throw problem(405, 'Use Clara to sign in or out.');
+        const controller = new AbortController();
+        response.once('close', () => controller.abort());
+        const headers = { Authorization: 'Bearer ' + service.token };
+        for (const header of ['content-type', 'range', 'accept']) if (request.headers[header]) headers[header] = request.headers[header];
+        const upstream = await fetch(service.baseUrl.replace(/\/+$/, '') + target, {
+          method, headers, redirect: 'error', signal: controller.signal,
+          ...(!['GET', 'HEAD'].includes(method) ? { body: request, duplex: 'half' } : {}),
+        });
+        if (upstream.status === 401) throw problem(503, 'The audio app credential needs repair.');
+        for (const header of ['content-type', 'content-range', 'accept-ranges', 'cache-control', 'content-security-policy']) if (upstream.headers.has(header)) response.setHeader(header, upstream.headers.get(header));
+        if (target === '/' && method === 'GET') {
+          const document = (await upstream.text()).replace('<head>', '<head><base href="/services/audio/"><meta name="audio-login" content="/login">');
+          response.setHeader('Content-Security-Policy', (upstream.headers.get('content-security-policy') ?? "default-src 'self'").replace("base-uri 'none'", "base-uri 'self'"));
+          response.writeHead(upstream.status); response.end(document);
+        } else {
+          if (upstream.headers.has('content-length')) response.setHeader('Content-Length', upstream.headers.get('content-length'));
+          response.writeHead(upstream.status);
+          if (method === 'HEAD' || !upstream.body) response.end(); else await pipeline(Readable.fromWeb(upstream.body), response);
+        }
+        return true;
+      }
       if(path==='/settings'||path.startsWith('/settings/')){await html(response,'settings.html');return true;}
       if(await settings.handle(request,response,url,active.user,body))return true;
       if (path === '/media' && method === 'GET'&&!url.searchParams.has('source')) { await html(response, 'media-library.html'); return true; }

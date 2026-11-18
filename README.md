@@ -140,6 +140,11 @@ Audio uses the existing audio app. Enable `modules.audio.enabled` in Clara and
 configure `claraAudio` in shared Pi settings with `baseUrl` and `token` from that
 app. Optional `editorUrl`, `autoPlay` (default true) and `listeningEnabled` control
 the link and delivery. Only the administrator gets its tools and controls.
+The sound editor opens at `/services/audio/` using the Clara administrator's
+existing login. Clara supplies the service credential internally; browsers
+never need it. Set the audio app's `browserURL` to this editor URL so direct
+visits to the audio app also use Clara's login.
+
 Listening uses the audio app's focus lease and targets the currently viewed chat;
 it does not keep recording when no chat has focus. The audio app must have
 physical audio enabled before playback/listening can work.

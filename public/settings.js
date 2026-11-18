@@ -178,7 +178,7 @@ async function audio(parent){
  const autoPlay=check('Automatically play generated speech',data.autoPlay!==false),breathing=check('Breathing enabled',settings.breathingEnabled),preset=input('text',settings.defaultBreathing);
  f.append(autoPlay,label('Speech volume',speech),label('Breathing volume',breath),breathing,label('Default breathing preset',preset));
  const enabled=check('Enable listening',settings.listening.enabled),paused=check('Pause listening',settings.listening.paused),mode=select(['wake','always-on'],settings.listening.mode),phrase=input('text',settings.listening.phrase),threshold=input('number',settings.listening.threshold);threshold.min=.1;threshold.max=.9;threshold.step=.05;
- f.append(enabled,paused,label('Listening mode',mode),label('Wake phrase',phrase),label('Wake sensitivity',threshold),hint('Voice input follows the administrator’s currently viewed chat.'));saveButton(f,'Save audio settings');external(parent,'Open sound library editor',appURL(data.editorUrl,7872));
+ f.append(enabled,paused,label('Listening mode',mode),label('Wake phrase',phrase),label('Wake sensitivity',threshold),hint('Voice input follows the administrator’s currently viewed chat.'));saveButton(f,'Save audio settings');external(parent,'Open sound library editor',data.editorUrl);
 }
 const renderers={general,model,soul,memory,images,audio,subconscious,tools,modules,advanced};
 async function render(){

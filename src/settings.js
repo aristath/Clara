@@ -106,7 +106,7 @@ export class Settings {
     if(input)return this.write(()=>this.saveAudio(user,input));
     admin(user);const shared=await this.shared(),config=shared.claraAudio;
     const [settings,inputs,outputs,status]=await Promise.all([audioRequest(config,'settings'),audioRequest(config,'devices/inputs'),audioRequest(config,'devices/outputs'),audioRequest(config,'config')]);
-    return {settings:{...settings,listening:{...settings.listening,enabled:config.listeningEnabled===true}},devices:{inputs:inputs.inputs??[],outputs:outputs.outputs??[]},autoPlay:config.autoPlay!==false,physicalEnabled:status.physicalEnabled,editorUrl:config.editorUrl??config.baseUrl};
+    return {settings:{...settings,listening:{...settings.listening,enabled:config.listeningEnabled===true}},devices:{inputs:inputs.inputs??[],outputs:outputs.outputs??[]},autoPlay:config.autoPlay!==false,physicalEnabled:status.physicalEnabled,editorUrl:'/services/audio/'};
   }
   async saveAudio(user,input){
       admin(user);const shared=await this.shared(),config=shared.claraAudio;
