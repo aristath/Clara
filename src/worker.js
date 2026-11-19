@@ -171,7 +171,7 @@ export async function runtimeFactory(config, { privateExtension, privateConfig, 
       const allowed = new Set(config.allowedTools ?? ['read', 'write', 'edit', 'ls', 'tool_search', 'get_soul_catalogue', 'load_soul', 'presence_read', 'presence_write',
         'generate_image', 'edit_image', 'image_catalog', 'image_job', 'image_history', 'image_repeat', 'generate_video', 'video_job', 'video_history', 'video_repeat',
         'type_configuration', 'prepare_memory', 'search_memory', 'read_memory', 'recall_memory', 'explore_memory', 'memory_timeline', 'compose_story',
-        'save_memory', 'save_entity', 'save_topic', 'save_story', 'list_files', 'read_file', 'upload_file', 'attach_file', 'replace_file', 'remove_file', 'file_status', 'organize_memory', 'import_memories', 'memory_maintenance',
+        'save_memory', 'save_entity', 'save_topic', 'save_story', 'delete_memory', 'list_files', 'read_file', 'upload_file', 'attach_file', 'replace_file', 'remove_file', 'file_status', 'organize_memory', 'import_memories', 'memory_maintenance',
         'add_scratchpad_note', 'remove_scratchpad_note', 'subconscious_reflect']);
       extension.on('tool_call', async event => {
         if (!allowed.has(event.toolName) && !mcpTools.has(event.toolName)) return { block: true, reason: 'This tool is not permitted for your account.' };
