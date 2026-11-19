@@ -122,6 +122,14 @@ p {
 
 .auth-panel {
   width: min(100%, 25rem);
+
+  & form {
+    margin-top: 2rem;
+
+    & > button {
+      width: 100%;
+    }
+  }
 }
 
 .brand {
@@ -134,16 +142,6 @@ p {
 .account-page > p,
 section > p {
   color: var(--muted);
-}
-
-.auth-panel {
-  & form {
-    margin-top: 2rem;
-
-    & > button {
-      width: 100%;
-    }
-  }
 }
 
 #message,
@@ -164,6 +162,14 @@ nav {
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 2rem;
+
+  @media (max-width: 34rem) {
+    align-items: flex-start;
+
+    & button {
+      max-width: 12rem;
+    }
+  }
 }
 
 section {
@@ -192,15 +198,5 @@ section {
   & input {
     flex: 1;
     min-width: 10rem;
-  }
-}
-
-@media (max-width: 34rem) {
-  nav {
-    align-items: flex-start;
-
-    & button {
-      max-width: 12rem;
-    }
   }
 }
