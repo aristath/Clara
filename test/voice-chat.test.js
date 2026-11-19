@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 import { createClara } from '../src/application.js';
 import { audioExtension } from '../src/audio.js';
+import { until } from 'clara-chat/test/helpers.js';
 
 function silentWav() {
   const samples = 24000 * 2, wave = Buffer.alloc(44 + samples * 2);
@@ -69,6 +70,10 @@ test('chat listening controls retain modes, mark ASR input, and autoplay new bro
   assert.equal(await microphone.evaluate(node => node.previousElementSibling.id), 'attach');
   assert.ok(await microphone.evaluate(node => node.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize) <= 1.5));
   assert.ok(await microphone.locator('svg').evaluate(node => node.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize) <= 1));
+  assert.ok(await microphone.evaluate(node => {
+    const icon = node.querySelector('svg').getBoundingClientRect(), attach = document.querySelector('#attach').getBoundingClientRect();
+    return Math.abs(icon.y + icon.height / 2 - attach.y - attach.height / 2) < 1;
+  }), 'The microphone must align vertically with the attachment button');
   const composerHeight = await page.locator('#composer').evaluate(node => node.getBoundingClientRect().height);
   await microphone.click();
   await page.locator('#voice-controls:popover-open').waitFor();
@@ -101,6 +106,7 @@ test('chat listening controls retain modes, mark ASR input, and autoplay new bro
   assert.equal(await page.evaluate(() => window.speechPlays), 1);
   await page.waitForFunction(() => document.querySelector('.generated-media audio')?.ended);
   await page.waitForFunction(() => document.querySelector('#voice-controls output').textContent === 'Listening');
+  await until(() => focus?.paused === false, 'Listening did not resume after speech');
   assert.equal(focus.paused, false);
   await page.reload();
   await page.locator('.generated-media audio').waitFor();
