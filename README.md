@@ -198,8 +198,9 @@ An optional `imageWorkbench` configuration supplies its `baseUrl` and private
 administrator API token. Clara provisions an operator token bound to each
 profile and its configured media destination. Workbench management remains
 administrator-only. Private job/history APIs enforce the token's owner, and
-image/video links are served through Clara's authenticated `/services/images/`
-route. Existing public, unowned workbench media retains its public-link behavior.
+direct image/video links under `/services/images/` open without a Clara login.
+Clara fetches these files using its server credential; job details, history and
+management still require authentication.
 
 An optional `todoApp` configuration supplies `configPath`, `profilesDirectory`
 and `baseUrl`. The task app's `profilesDirectory` points to `<dataRoot>/users`; each

@@ -139,6 +139,20 @@ export async function createClara(input, dependencies = {}) {
         const token = await accounts.redeem(input.handoff);
         response.setHeader('Set-Cookie', sessionCookie(request, token)); redirect(response, '/'); return true;
       }
+      const image = path.match(/^\/services\/images\/jobs\/([a-zA-Z0-9_-]+)\/(image|video)$/);
+      if (image && ['GET', 'HEAD'].includes(method)) {
+        const service = config.imageWorkbench;
+        if (!service?.baseUrl || !service.adminToken) throw problem(503, 'Image Workbench is not configured.');
+        const upstream = await fetch(service.baseUrl.replace(/\/+$/, '') + `/api/jobs/${image[1]}/${image[2]}`, {
+          method, headers: { Authorization: 'Bearer ' + service.adminToken, ...(request.headers.range ? { Range: request.headers.range } : {}) },
+          redirect: 'error', signal: AbortSignal.timeout(30000),
+        });
+        for (const header of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (upstream.headers.has(header)) response.setHeader(header, upstream.headers.get(header));
+        response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+        response.writeHead(upstream.status);
+        if (method === 'HEAD' || !upstream.body) response.end(); else await pipeline(Readable.fromWeb(upstream.body), response);
+        return true;
+      }
       const active = await identity(request);
       if (path === '/login' && method === 'GET') {
         if (active) redirect(response, '/'); else await html(response, 'login.html'); return true;
@@ -240,20 +254,6 @@ export async function createClara(input, dependencies = {}) {
         try { apk = await readFile(join(config.dataRoot, 'shared/android/Clara.apk')); }
         catch (error) { if (error.code === 'ENOENT') throw problem(404, 'The Android app has not been installed on this server.'); throw error; }
         response.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': 'attachment; filename="Clara.apk"', 'Content-Length': apk.length }); response.end(apk); return true;
-      }
-      const image = path.match(/^\/services\/images\/jobs\/([a-zA-Z0-9_-]+)\/(image|video)$/);
-      if (image && ['GET', 'HEAD'].includes(method)) {
-        const context = await userContext(active.user);
-        const service = (await profiles.settings(active.user)).imageWorkbench;
-        const upstream = await fetch(service.baseUrl + `/api/jobs/${image[1]}/${image[2]}`, {
-          method, headers: { Authorization: 'Bearer ' + service.token, ...(request.headers.range ? { Range: request.headers.range } : {}) },
-          redirect: 'error', signal: AbortSignal.timeout(30000),
-        });
-        for (const header of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (upstream.headers.has(header)) response.setHeader(header, upstream.headers.get(header));
-        response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-        response.writeHead(upstream.status);
-        if (method === 'HEAD' || !upstream.body) response.end(); else await pipeline(Readable.fromWeb(upstream.body), response);
-        return true;
       }
       if (path === '/' && method === 'GET') {
         let document = await readFile(new URL('index.html', chatPublic), 'utf8');
