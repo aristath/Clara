@@ -110,6 +110,13 @@ its address and credential. Administrators access its editor through Clara
 without manually entering a token. Audio controls and voice input remain
 administrator-only.
 
+Chat controls select the listening conversation, wake-word or continuous mode,
+and pause/resume. The audio app keeps its existing microphone leases. Transcripts
+carry the spoken-message marker recognized by the existing SOUL; Clara decides
+when to call `generate_speech`. Generated speech appears and autoplays in the
+browser once, with replay controls. Opening history does not autoplay old speech.
+Listening pauses during browser speech playback to avoid transcribing Clara's voice.
+
 `todoApp` supplies the standalone task service's address and configuration.
 Each user's native MCP connection carries that user's task-service credential.
 

@@ -117,7 +117,7 @@ export class Settings {
   async audioHTTP(req,res,url,user,body){
     admin(user);const config=(await this.shared()).claraAudio;
     const enabled=this.config.modules?.audio?.enabled===true&&!!config?.baseUrl&&!!config?.token;
-    if(url.pathname==='/api/audio/state'&&req.method==='GET'){json(res,{enabled:enabled&&config.listeningEnabled===true});return true;}
+    if(url.pathname==='/api/audio/state'&&req.method==='GET'&&!enabled){json(res,{available:false,enabled:false});return true;}
     if(!enabled)throw problem(409,'Audio integration is disabled.');
     const output=url.pathname.match(/^\/api\/audio\/output\/([a-zA-Z0-9_-]+)$/);
     if(output&&['GET','HEAD'].includes(req.method)){
@@ -126,22 +126,46 @@ export class Settings {
       res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");res.writeHead(upstream.status);
       if(req.method==='HEAD'||!upstream.body)res.end();else await pipeline(Readable.fromWeb(upstream.body),res);return true;
     }
-    if(url.pathname==='/api/audio/focus'&&req.method==='POST'){
-      const input=await body(req);
-      if(!config.listeningEnabled){json(res,{enabled:false});return true;}
-      if(typeof input.clientId!=='string'||!/^[a-zA-Z0-9_-]{16,96}$/.test(input.clientId))throw problem(400,'Invalid audio client.');
+    if((url.pathname==='/api/audio/state'&&req.method==='GET')||(url.pathname==='/api/audio/focus'&&req.method==='POST')){
+      const input=req.method==='POST'?await body(req):Object.fromEntries(url.searchParams);
+      const post=req.method==='POST';
+      if(post&&(typeof input.clientId!=='string'||!/^[a-zA-Z0-9_-]{16,96}$/.test(input.clientId)))throw problem(400,'Invalid audio client.');
+      const claim=target=>audioRequest(config,'listening/claim','POST',{clientId:input.clientId,consumer:input.clientId,sequence:input.sequence,createdAt:Date.now(),...target});
+      if(post&&input.release===true){json(res,await claim({target:null}));return true;}
       const context=await this.context(user),chat=await context.hub.ready(input.chat);
-      const prefs=await audioRequest(config,'settings');
-      const focus=await audioRequest(config,'listening/claim','POST',{clientId:input.clientId,consumer:input.clientId,sequence:input.sequence,createdAt:Date.now(),target:chat.state.session.sessionId,mode:prefs.listening.mode,paused:prefs.listening.paused,claim:input.claim===true});
-      if(!focus.accepted){json(res,{accepted:false});return true;}
-      const events=await audioRequest(config,'events?'+new URLSearchParams({consumer:input.clientId,target:chat.state.session.sessionId}));
-      for(const event of events.events??[]){
-        if(event.type!=='transcript'||!event.data?.text)continue;
-        const id='audio-'+event.id;
-        const receipt=await chat.submit({id,sessionId:chat.state.session.sessionId,message:event.data.text},context.uploads);
-        if(receipt.status==='accepted')await audioRequest(config,'events/'+encodeURIComponent(event.id)+'/ack','POST',{consumer:input.clientId});
+      const previous=context.hub.saved.listening;
+      const choice=previous?.key===chat.key?{...previous}:{key:chat.key,mode:'disabled',paused:false};
+      const configure=post&&(input.mode!==undefined||input.paused!==undefined);
+      if(input.mode!==undefined){
+        if(!['disabled','wake','always-on'].includes(input.mode))throw problem(400,'Choose disabled, wake or always-on listening.');
+        choice.mode=input.mode;choice.paused=false;
       }
-      json(res,{accepted:true});return true;
+      if(input.paused!==undefined){if(typeof input.paused!=='boolean')throw problem(400,'Paused must be a boolean.');choice.paused=input.paused;}
+      let accepted=false;
+      if(post){
+        if(choice.mode==='disabled'||(!configure&&config.listeningEnabled!==true))({accepted}=await claim({target:null}));
+        else ({accepted}=await claim({target:chat.state.session.sessionId,mode:choice.mode,paused:choice.paused||input.playback===true,claim:input.claim===true}));
+        if(configure&&(accepted||choice.mode==='disabled')){
+          context.hub.saved.listening=choice;await context.hub.persist();
+          if(choice.mode!=='disabled'&&config.listeningEnabled!==true)await this.write(async()=>{
+            const shared=await this.shared();shared.claraAudio={...shared.claraAudio,listeningEnabled:true};
+            await publishJSON(sharedSettingsPath(this.config),shared);config.listeningEnabled=true;
+          });
+        }
+        if(accepted){
+          const events=await audioRequest(config,'events?'+new URLSearchParams({consumer:input.clientId,target:chat.state.session.sessionId}));
+          for(const event of events.events??[]){
+            if(event.type!=='transcript'||!event.data?.text)continue;
+            const id='audio-'+event.id;
+            const receipt=await chat.submit({id,sessionId:chat.state.session.sessionId,message:'[Spoken message transcribed from audio. Recognition may contain errors.]\n\n'+event.data.text},context.uploads);
+            if(receipt.status==='accepted')await audioRequest(config,'events/'+encodeURIComponent(event.id)+'/ack','POST',{consumer:input.clientId});
+          }
+        }
+      }
+      const listening=await audioRequest(config,'listening');
+      const mode=config.listeningEnabled===true?choice.mode:'disabled';
+      const owned=listening.focus?.clientId===input.clientId&&listening.focus?.sessionId===chat.state.session.sessionId&&listening.focus?.expiresAt>Date.now();
+      json(res,{available:listening.physicalEnabled!==false,enabled:config.listeningEnabled===true,mode,paused:choice.paused,defaultMode:listening.desired?.mode??'wake',owned,accepted,status:owned?listening.state:null});return true;
     }
     throw problem(404,'Audio operation not found.');
   }

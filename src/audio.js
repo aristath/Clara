@@ -29,15 +29,12 @@ export function audioExtension(pi){
       }else{
         const input=name==='generate_speech'?{input:{input:args.text,...(args.instructions?{instructions:args.instructions}:{})},...(args.voice?{voice:args.voice}:{})}:args;
         job=await audioJob(config,id,operation,input,signal,onUpdate);
-        if(name==='generate_speech'&&job.status==='succeeded'&&config.autoPlay!==false&&job.output){
-          const playback=await audioJob(config,id+'-play','playback',{path:job.output.path},signal,onUpdate);
-          return {content:[{type:'text',text:JSON.stringify({...result(job),playback:playback.status})}],isError:playback.status==='failed'};
-        }
       }
-      return {content:[{type:'text',text:JSON.stringify(result(job))}],isError:job.status==='failed'};
+      const data=result(job);
+      return {content:[{type:'text',text:JSON.stringify(data)}],...(job.operation==='speech/generate'&&job.output?{details:{...data,media_type:'audio',autoplay:config.autoPlay!==false}}:{}),isError:job.status==='failed'};
     }catch(e){return {content:[{type:'text',text:JSON.stringify({job_id:args.job_id??id,error:e.message})}],isError:true};}
   }});
-  register('generate_speech','Generate spoken audio from text. Use instructions for delivery. The administrator’s autoplay setting controls physical playback. Returns its retained job ID and original audio path. Inspect accepted work with audio_job; do not repeat it to poll.',Type.Object({text:Type.String(),instructions:Type.Optional(Type.String()),voice:Type.Optional(Type.String())}),'speech/generate');
+  register('generate_speech','Generate spoken audio from text and attach it to the chat. Use instructions for delivery. The administrator’s autoplay setting controls browser playback. Returns its retained job ID and original audio path. Inspect accepted work with audio_job; do not repeat it to poll.',Type.Object({text:Type.String(),instructions:Type.Optional(Type.String()),voice:Type.Optional(Type.String())}),'speech/generate');
   register('audio_job','Inspect an accepted audio job or request its cancellation.',Type.Object({job_id:Type.String(),cancel:Type.Optional(Type.Boolean())}));
   register('play_sfx','Play a sound preset or sequence through the audio app. Use sound_catalog for exact names. Optional duration, for example 20s, controls a temporary loop.',Type.Object({sequence:Type.String(),duration:Type.Optional(Type.String())}),'sounds/play');
   register('sound_catalog','Read available sound presets and recordings from the existing audio app.',Type.Object({}));
