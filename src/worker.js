@@ -9,6 +9,7 @@ import { remoteTools } from './mcp.js';
 import { modulePackages } from './modules.js';
 import { householdSettings, toolAllowed } from './preferences.js';
 import { audioExtension } from './audio.js';
+import { imageExtension } from './images.js';
 import { editQueue } from './queue.js';
 import { allowedTool } from '../packages/pi-subconscious/src/config.js';
 
@@ -169,7 +170,7 @@ export async function runtimeFactory(config, { privateExtension, privateConfig, 
       });
       if (config.admin) return;
       const allowed = new Set(config.allowedTools ?? ['read', 'write', 'edit', 'ls', 'tool_search', 'get_soul_catalogue', 'load_soul', 'presence_read', 'presence_write',
-        'generate_image', 'edit_image', 'image_catalog', 'image_job', 'image_history', 'image_repeat', 'generate_video', 'video_job', 'video_history', 'video_repeat',
+        'show_image', 'generate_image', 'edit_image', 'image_catalog', 'image_job', 'image_history', 'image_repeat', 'generate_video', 'video_job', 'video_history', 'video_repeat',
         'type_configuration', 'prepare_memory', 'search_memory', 'read_memory', 'recall_memory', 'explore_memory', 'memory_timeline', 'compose_story',
         'save_memory', 'save_entity', 'save_topic', 'save_story', 'delete_memory', 'list_files', 'read_file', 'upload_file', 'attach_file', 'replace_file', 'remove_file', 'file_status', 'organize_memory', 'import_memories', 'memory_maintenance',
         'add_scratchpad_note', 'remove_scratchpad_note', 'subconscious_reflect']);
@@ -183,7 +184,7 @@ export async function runtimeFactory(config, { privateExtension, privateConfig, 
     const loader = new DefaultResourceLoader({
       cwd: join(config.trusted, 'resources'), agentDir: config.agentDir, settingsManager,
       noContextFiles: !config.admin,
-      extensionFactories: [web, pi.createToolSearchExtension(), remoteTools(config.mcpServers ?? {}, mcpTools, defaults.clara?.toolExposure),
+      extensionFactories: [web, imageExtension(config), pi.createToolSearchExtension(), remoteTools(config.mcpServers ?? {}, mcpTools, defaults.clara?.toolExposure),
         ...(config.admin && config.modules?.audio?.enabled ? [audioExtension] : []), ...(privateExtension ? [privateExtension] : []), policy],
       disabledBuiltinExtensions: config.admin ? [] : ['mcp', 'codemode', 'llama.cpp'],
     });

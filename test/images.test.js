@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readdir, stat, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { imageExtension } from '../src/images.js';
+import { Profiles } from '../src/profiles.js';
+import { image } from '../apps/clara-chat/test/image.js';
+
+test('show_image references existing images without copying, protects profiles, and rejects non-images', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'clara-show-image-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const profiles = new Profiles({ dataRoot: root });
+  const member = await profiles.context({ id: 'member', admin: false });
+  const admin = await profiles.context({ id: 'owner', admin: true });
+  const file = join(member.workspace, 'photo.png'), external = join(root, 'outside.png');
+  await writeFile(file, Buffer.from(image, 'base64')); await writeFile(external, Buffer.from(image, 'base64'));
+  await writeFile(join(member.workspace, 'notes.txt'), 'This is not a photo.');
+  await symlink(external, join(member.workspace, 'outside.png'));
+  const before = await readdir(member.workspace), info = await stat(file);
+  const tool = config => { let definition; imageExtension(config)({ registerTool: value => definition = value }); return definition; };
+  const regular = tool({ workspace: member.workspace, admin: false });
+  const result = await regular.execute('display', { source: 'photo.png', alt: 'Existing photo' });
+  assert.deepEqual(result.details, { display_image: { source: file, alt: 'Existing photo' } });
+  assert.equal(result.content.some(block => block.type === 'image'), false);
+  assert.deepEqual(await readdir(member.workspace), before);
+  assert.equal((await stat(file)).ino, info.ino);
+  for (const source of [external, 'outside.png', 'notes.txt', 'missing.png']) assert.equal((await regular.execute('bad', { source })).isError, true);
+  const remote = await regular.execute('remote', { source: 'https://example.com/photo.jpg' });
+  assert.equal(remote.details.display_image.source, 'https://example.com/photo.jpg');
+  const privileged = await tool({ workspace: admin.workspace, admin: true }).execute('admin', { source: external });
+  assert.equal(privileged.details.display_image.source, external);
+  await admin.validateFile(external, { displayed: true });
+  await assert.rejects(admin.validateFile(external), { status: 403 });
+  await assert.rejects(member.validateFile(external, { displayed: true }), { status: 403 });
+});

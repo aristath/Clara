@@ -157,8 +157,9 @@ export class Profiles {
       throw problem(403, 'This chat belongs to another profile.');
     };
     const mediaRoots = [workspace];
-    const validateFile = async path => {
+    const validateFile = async (path, { displayed = false } = {}) => {
       const actual = await realpath(path);
+      if (user.admin && displayed) return;
       for (const root of mediaRoots) {
         try { if (within(await realpath(root), actual)) return; } catch { /* Continue checking the healthy owned roots. */ }
       }

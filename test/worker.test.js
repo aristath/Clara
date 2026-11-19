@@ -114,6 +114,7 @@ test('a user subconscious reuses the guarded native session factory and its own 
   await assert.rejects(session.executeBash('echo bypass'), /disabled/);
   assert.equal(session.getActiveToolNames().includes('write'), true);
   const write = session.getAllTools().find(tool => tool.name === 'write');
+  assert.ok(session.getAllTools().some(tool => tool.name === 'show_image'));
   assert.ok(write);
 });
 

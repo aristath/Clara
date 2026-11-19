@@ -68,6 +68,12 @@ extensions, spawn MCP commands or restore shell access. This is application
 enforcement; it does not hide files from an operating-system administrator or
 unrestricted administrator shell tools.
 
+`show_image({source, alt?})` displays an existing local image or HTTP(S) image
+URL immediately in the current chat. It keeps the original file in place,
+without importing it into the media library or sending its pixels to the model.
+Regular users can show local files from their own profile; administrators can
+show files accessible to their agent. Normal tool permissions apply.
+
 The profile owns `SOUL.md`, `sessions/`, `uploads/`, `media/`, memory storage,
 `presence/`, `subconscious/`, and `chat-state.json`. The native agent directory is
 the same profile’s `.pi/`, so package state and model preferences stay with the user.
