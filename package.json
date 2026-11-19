@@ -16,6 +16,7 @@
     "@codemirror/lang-json": "6.0.2",
     "@codemirror/lang-markdown": "6.5.2",
     "clara-chat": "file:apps/clara-chat",
+    "pi-scratchpad": "file:packages/pi-scratchpad",
     "codemirror": "6.0.2",
     "qrcode": "1.5.4",
     "yaml": "2.9.0"
