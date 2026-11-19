@@ -25,7 +25,7 @@ async function fixture(t) {
     else {res.statusCode=404;res.end('{"error":"Unknown controlled endpoint"}');}
   });
   service.listen(0,'127.0.0.1');await once(service,'listening');
-  const app=await createClara({dataRoot:root,host:'127.0.0.1',tasks:{enabled:false},imageWorkbench:{baseUrl:`http://127.0.0.1:${service.address().port}`}});
+  const app=await createClara({dataRoot:root,piDefaultsDir:join(root,'pi-global'),host:'127.0.0.1',tasks:{enabled:false},imageWorkbench:{baseUrl:`http://127.0.0.1:${service.address().port}`}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   const base=`http://127.0.0.1:${app.server.address().port}`;
   t.after(async()=>{await app.close();await new Promise(resolve=>service.close(resolve));await rm(root,{recursive:true,force:true});});

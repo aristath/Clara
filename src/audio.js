@@ -1,12 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Type } from 'typebox';
-import { problem } from './accounts.js';
+import { audioRequest } from './audio-client.js';
+export { audioRequest } from './audio-client.js';
 
-export async function audioRequest(config,path,method='GET',value){
-  if(!config?.baseUrl||!config?.token)throw problem(503,'Configure the audio app in shared Pi settings under claraAudio.');
-  const r=await fetch(config.baseUrl.replace(/\/+$/,'')+'/api/'+path,{method,headers:{Authorization:'Bearer '+config.token,...(value!==undefined?{'Content-Type':'application/json'}:{})},body:value===undefined?undefined:JSON.stringify(value),signal:AbortSignal.timeout(15000),redirect:'error'});
-  const data=await r.json();if(!r.ok)throw problem(r.status,data.error??'The audio app could not complete this request.');return data;
-}
 const result=job=>({job_id:job.id,status:job.status,...(job.error?{error:job.error}:{}),...(job.output?{audio_path:job.output.path,audio_url:'/api/audio/output/'+job.id}:{})});
 async function audioJob(config,id,operation,args,signal,update){
   let job;

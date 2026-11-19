@@ -13,10 +13,10 @@ import { createClara } from '../src/application.js';
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'clara-household-'));
   const wirePeer = fileURLToPath(import.meta.resolve('clara-chat/test/fixture-rpc.js'));
-  const controlledSpawn = (binary, args, options) => spawn(binary, [wirePeer, ...args.slice(2)], {
+  const controlledSpawn = (binary, args, options) => spawn(process.execPath, [wirePeer, ...args], {
     ...options, env: { ...options.env, PI_CODING_AGENT_DIR: options.cwd },
   });
-  const app = await createClara({ dataRoot: root, host: '127.0.0.1', tasks: { enabled: false } }, { spawn: controlledSpawn });
+  const app = await createClara({ dataRoot: root, piDefaultsDir: join(root, 'pi-global'), host: '127.0.0.1', tasks: { enabled: false } }, { spawn: controlledSpawn });
   app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
   const base = `http://127.0.0.1:${app.server.address().port}`;
   t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });

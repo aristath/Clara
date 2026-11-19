@@ -13,7 +13,7 @@ export async function createTasks(config, accounts, profiles) {
     tickMs: config.tasks?.tickMs ?? 30000,
     users: async () => Object.values((await accounts.read()).users).filter(user => !user.disabled)
       .map(user => ({ id: user.id, admin: user.admin, folder: profiles.folder(user.id) })),
-    prepare: async user => ({ ...await profiles.context(user), taskLockDir: join(config.dataRoot, 'shared/task-scheduler') }),
+    prepare: async user => { const context = await profiles.context(user); const settings = await profiles.settings(user); return { ...context, executionCwd: settings.subconscious?.cwd ?? context.workspace, taskLockDir: join(config.dataRoot, 'shared/task-scheduler') }; },
     execute: runTask,
   });
   return scheduler;

@@ -6,23 +6,10 @@ import { randomBytes } from 'node:crypto';
 import { problem, userID } from './accounts.js';
 import { publishJSON, serial } from './storage.js';
 import { Files, within } from './files.js';
-import { subconsciousPackage, modulePaths } from './modules.js';
+import { sharedDirectory } from './preferences.js';
+import { subconsciousPackage, modulePaths, modulePackages } from './modules.js';
 
 export const expand = path => resolve(path === '~' ? homedir() : path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
-// Pi owns settings merging. Only its executable/resource configuration is kept
-// out of the personal layer; capabilities come from the trusted runtime record.
-export const PERSONAL_FIELDS = new Set([
-  'defaultProvider', 'defaultModel', 'defaultThinkingLevel', 'modelThinkingLevels', 'thinkingBudgets',
-  'hideThinkingBlock', 'showCacheMissNotices', 'steeringMode', 'followUpMode', 'transport', 'httpIdleTimeoutMs',
-  'compaction', 'branchSummary', 'retry', 'images', 'enabledModels', 'cacheWarming', 'markdown',
-  'theme', 'tuiMode', 'doubleEscapeAction', 'quietStartup', 'terminal', 'modularSoul', 'messageTime',
-  'presence', 'songya', 'imageWorkbench', 'subconscious', 'todos',
-]);
-export function personalSettings(value, admin = false) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw problem(400, 'Pi settings must be a JSON object.');
-  return Object.fromEntries(Object.entries(value).filter(([key]) => admin || PERSONAL_FIELDS.has(key)));
-}
-
 export class Profiles {
   prepare = serial();
   constructor(config) { this.config = config; this.root = expand(config.dataRoot ?? '~/.clara'); }
@@ -35,7 +22,7 @@ export class Profiles {
   async initialize(user) {
     return this.prepare(async () => {
       const workspace = this.folder(user.id), trusted = this.trusted(user.id);
-      const previous = await this.json(join(trusted, 'worker.json'));
+      const previous = await this.json(join(trusted, 'profile.json'));
       if (previous) {
         try { await access(join(workspace, '.pi/settings.json')); }
         catch { throw problem(503, 'Your profile configuration is temporarily unavailable. Restore it to continue; existing data has been preserved.'); }
@@ -49,9 +36,7 @@ export class Profiles {
       const settingsPath = join(workspace, '.pi/settings.json');
       let settings = await this.json(await guard.path(settingsPath, true));
       if (!settings) {
-        const defaults = this.config.piDefaultsDir ? await this.json(join(expand(this.config.piDefaultsDir), 'settings.json'), {}) : {};
         settings = {
-          ...personalSettings(defaults, user.admin),
           sessionDir: join(workspace, 'sessions'), modularSoul: { defaultSoul: 'default', souls: { default: join(workspace, 'SOUL.md') } },
           presence: { directory: join(workspace, 'presence'), root: workspace, user: user.id, defaultUser: user.id, agentUser: 'clara', contextMessages: 5 },
           songya: [{ store: join(workspace, 'songya'), user: user.id, recallEnabled: true, roots: {} },
@@ -69,6 +54,14 @@ export class Profiles {
             token: randomBytes(32).toString('hex'), storeDirectory: join(workspace, 'todos') };
         }
         await publishJSON(settingsPath, settings);
+      }
+      if (this.config.todoApp && settings.todos?.token) {
+        const path = join(workspace, '.pi/mcp.json');
+        const document = await this.json(path, { mcpServers: {} });
+        const existing = document.mcpServers?.todos;
+        const todos = { exposure: 'direct', ...existing, url: this.config.todoApp.baseUrl.replace(/\/+$/, '') + '/mcp',
+          headers: { ...existing?.headers, Authorization: 'Bearer ' + settings.todos.token } };
+        if (JSON.stringify(document.mcpServers?.todos) !== JSON.stringify(todos)) await publishJSON(path, { ...document, mcpServers: { ...document.mcpServers, todos } });
       }
       const soulPath = await this.soulLocation(user, settings, guard);
       try { await readFile(soulPath); }
@@ -92,25 +85,24 @@ export class Profiles {
     const sessionRoot = join(workspace, 'sessions');
     const stateFile = join(workspace, 'chat-state.json');
     const mediaDir = join(workspace, 'media');
-    const worker = {
-      id: user.id, admin: user.admin, workspace, agentDir: join(workspace, '.pi'),
-      defaultsDir: this.config.piDefaultsDir && expand(this.config.piDefaultsDir),
-      sessionRoot, trusted, mediaDir,
-      mcpServers: { ...this.config.mcpServers,
-        ...(this.config.todoApp && settings.todos?.token ? { todos: { url: this.config.todoApp.baseUrl.replace(/\/+$/, '') + '/mcp', headers: { Authorization: 'Bearer ' + settings.todos.token } } } : {}),
-      },
-      packages: this.config.packages ?? [], regularPackages: this.config.regularPackages ?? [],
-      modules: Object.fromEntries(Object.keys(modulePaths).map(key => [key, { enabled: this.config.modules?.[key]?.enabled === true }])),
-      ...(overrides.worker?.authPath ? { authPath: expand(overrides.worker.authPath) } : {}),
-      ...(overrides.worker?.modelsPath ? { modelsPath: expand(overrides.worker.modelsPath) } : {}),
-      ...(overrides.worker?.allowedTools ? { allowedTools: overrides.worker.allowedTools } : {}),
-    };
-    worker.modules.audio = {enabled:user.admin && this.config.modules?.audio?.enabled===true};
-    await mkdir(worker.agentDir, { recursive: true, mode: 0o700 });
-    await mkdir(join(trusted, 'resources'), { recursive: true, mode: 0o700 });
-    // Packages and the web UI read this same ordinary Pi configuration file.
-    const subconsciousConfig = join(workspace, '.pi', 'settings.json');
-    worker.subconsciousConfig = subconsciousConfig;
+    const agentDir = sharedDirectory(this.config);
+    const profile = { id: user.id, admin: user.admin, workspace, documentation: this.config.modules?.subconscious?.enabled ? [join(subconsciousPackage, 'skills/tasks/SKILL.md')] : [], audio: this.config.modules?.audio?.enabled === true,
+      ...(overrides.allowedTools ? { allowedTools: overrides.allowedTools } : {}) };
+    const modules = Object.fromEntries(Object.keys(modulePaths).map(key => [key, { enabled: this.config.modules?.[key]?.enabled === true }]));
+    modules.audio = { enabled: user.admin && profile.audio };
+    await publishJSON(join(trusted, 'profile.json'), profile);
+    const piArgs = ['--approve', '--session-dir', sessionRoot, '-e', fileURLToPath(new URL('./extension.js', import.meta.url)), '--clara-profile', join(trusted, 'profile.json')];
+    if (!user.admin) {
+      piArgs.push('--no-extensions', '--no-context-files', '--exclude-tools', 'bash,powershell,find,grep,codemode');
+      for (const source of modulePackages(this.config.regularPackages ?? [], { ...this.config, admin: false })) {
+        const path = typeof source === 'string' ? source : source.source;
+        const manifest = await this.json(join(path, 'package.json'));
+        if (!manifest) throw problem(503, 'Regular-account packages must reference administrator-managed package checkouts.');
+        for (const entry of manifest?.pi?.extensions ?? []) piArgs.push('-e', join(path, entry));
+      }
+      piArgs.push('-e', 'builtin:mcp');
+    }
+    const subconsciousConfig = join(workspace, '.pi/settings.json');
     let integrationWarning;
     if (this.config.imageWorkbench) {
       const service = this.config.imageWorkbench;
@@ -146,8 +138,6 @@ export class Profiles {
       };
       if (JSON.stringify(value.imageWorkbench) !== JSON.stringify(imageWorkbench)) await publishJSON(path, { ...value, imageWorkbench });
     }
-    const runtimePath = join(trusted, 'worker.json');
-    await publishJSON(runtimePath, worker);
     const sessionRoots = [sessionRoot];
     const validateSessionPath = async path => {
       const actual = await realpath(path);
@@ -166,11 +156,10 @@ export class Profiles {
       throw problem(403, 'This file belongs to another profile.');
     };
     return {
-      ...this.config, modules: worker.modules, contextKey: `${user.id}:${user.admin ? 'admin' : 'user'}`, workspace,
+      ...this.config, modules, contextKey: `${user.id}:${user.admin ? 'admin' : 'user'}`, workspace,
       sendMode: this.config.piDefaultsDir ? (await this.json(join(expand(this.config.piDefaultsDir),'settings.json'),{})).clara?.sendMode ?? 'followUp' : 'followUp',
-      agentDir: worker.agentDir, sessionRoot, sessionRoots, stateFile, uploadDir: join(workspace, 'uploads'),
+      agentDir, piArgs, sessionRoot, sessionRoots, stateFile, uploadDir: join(workspace, 'uploads'),
       lockWorkspace: true, validateSessionPath, validateFile,
-      workerPath: fileURLToPath(new URL('./worker.js', import.meta.url)), workerConfig: runtimePath,
       innerLife: { ...this.config.innerLife, ...overrides.innerLife, presencePackage: modulePaths.presence, subconsciousPackage, subconsciousConfig },
       user, files: guard, integrationWarning,
     };
@@ -178,13 +167,8 @@ export class Profiles {
   async settings(user, input) {
     const { guard } = await this.initialize(user);
     if (input !== undefined) {
-      const personal = personalSettings(input, user.admin);
-      const rejected = Object.keys(input).filter(key => !PERSONAL_FIELDS.has(key) && key !== 'sessionDir');
-      if (!user.admin && rejected.length) throw problem(403, `These settings are administrator-controlled: ${rejected.join(', ')}`);
-      if (personal.modularSoul?.souls) for (const path of Object.values(personal.modularSoul.souls)) {
-        await guard.path(path, true);
-      }
-      await guard.write('.pi/settings.json', JSON.stringify({ ...personal, sessionDir: join(this.folder(user.id), 'sessions') }, null, 2) + '\n');
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw problem(400, 'Pi settings must be a JSON object.');
+      await guard.write('.pi/settings.json', JSON.stringify({ ...input, sessionDir: join(this.folder(user.id), 'sessions') }, null, 2) + '\n');
     }
     return JSON.parse((await guard.read('.pi/settings.json')).toString());
   }

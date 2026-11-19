@@ -29,7 +29,7 @@ function general(parent){
  const f=form(parent,async()=>{const value=shared();value.messageTime={...value.messageTime,timeZone:zone.value};value.clara={...value.clara,sendMode:mode.value};await save({shared:value});});
  const zone=input('text',state.shared.messageTime?.timeZone??'');zone.required=true;zone.placeholder='Europe/Athens';
  const mode=select([{value:'followUp',label:'Queue until the current run finishes'},{value:'steer',label:'Send at Pi’s next steering boundary'}],state.shared.clara?.sendMode??'followUp');
- f.append(label('Household timezone',zone),label('Default behaviour when sending during a response',mode),hint('Queued messages also have individual Send now and Edit controls.'));saveButton(f);
+ f.append(label('Household timezone',zone),label('Default behaviour when sending during a response',mode),hint('Messages wait in Pi’s queue until their delivery boundary.'));saveButton(f);
 }
 function model(parent){
  const active=state.models.find(m=>m.provider===state.model.provider&&m.id===state.model.id);
@@ -89,8 +89,8 @@ async function soul(parent){
  f.append(hint('All edits are saved to your existing SOUL.md. After editing the full source, save it to refresh the module list.'));saveButton(f,'Save SOUL');
 }
 function memory(parent){
- const f=form(parent,async()=>{const value=shared();value.clara={...value.clara,memoryRecallEnabled:recall.querySelector('input').checked};value.presence={...value.presence,contextMessages:Number(count.value)};await save({shared:value});});
- const recall=check('Recall relevant memories automatically',state.shared.clara?.memoryRecallEnabled!==false),count=number(state.shared.presence?.contextMessages??5);
+ const f=form(parent,async()=>{const value=shared();value.songyaRecallEnabled=recall.querySelector('input').checked;value.presence={...value.presence,contextMessages:Number(count.value)};await save({shared:value});});
+ const recall=check('Recall relevant memories automatically',state.shared.songyaRecallEnabled!==false),count=number(state.shared.presence?.contextMessages??5);
  f.append(recall,hint('Direct memory tools remain available when automatic recall is off.'),label('Presence entries included in context',count));saveButton(f);
  external(parent,'Open Songya retrieval settings',appURL(state.links?.songya,8664));
 }
@@ -107,7 +107,7 @@ function modules(parent){
 }
 async function advanced(parent){
  const data=await api('/api/settings/advanced'),picker=select(data.files.map(f=>({value:f.id,label:f.label})),data.files[0]?.id);
- const f=form(parent,async()=>{await api('/api/settings/advanced?id='+encodeURIComponent(picker.value),'PUT',{hash:record.hash,text:source.value});$('settings-message').textContent='Saved. Changes will apply after current work finishes.';record=await api('/api/settings/advanced?id='+encodeURIComponent(picker.value));state=await api('/api/settings');});f.append(label('Configuration',picker));
+ const f=form(parent,async()=>{await api('/api/settings/advanced?id='+encodeURIComponent(picker.value),'PUT',{hash:record.hash,text:source.value});record=await api('/api/settings/advanced?id='+encodeURIComponent(picker.value));state=await api('/api/settings');$('settings-message').textContent='Saved. Changes will apply after current work finishes.';});f.append(label('Configuration',picker));
  const source=editor(f,'json','');let record;
  async function load(){record=await api('/api/settings/advanced?id='+encodeURIComponent(picker.value));source.value=record.text;}
  picker.onchange=()=>load().catch(fail);await load();saveButton(f,'Save JSON');
@@ -155,14 +155,17 @@ async function tools(parent){
  const owner=select(state.users.map(u=>({value:u.id,label:u.label||u.id})),state.user.id);parent.append(label('User',owner));const panel=el('div');parent.append(panel);
  async function load(){
    panel.replaceChildren(hint('Loading tools…'));const data=await api('/api/settings/tools?user='+encodeURIComponent(owner.value));panel.replaceChildren();
-   const s=shared();s.clara??={};s.clara.toolPermissions??={};s.clara.toolExposure??={};const policy=s.clara.toolPermissions[owner.value]??={chat:{default:'allow',tools:{}},subconscious:{default:'allow',tools:{}}};
-   const f=form(panel,async()=>{await save({shared:s});});
-   for(const context of ['chat','subconscious']){policy[context]??={default:'allow',tools:{}};policy[context].tools??={};const choice=select(['allow','deny'],policy[context].default??'allow');choice.onchange=()=>policy[context].default=choice.value;f.append(label((context==='chat'?'Chat':'Subconscious')+' default for unspecified tools',choice));}
-   const table=el('table');table.className='tool-table';const head=el('tr');for(const name of ['Tool','Exposure','Chat','Subconscious'])head.append(el('th',name));table.append(head);
+   const s=shared();s.clara??={};s.clara.toolPermissions??={};const policy=s.clara.toolPermissions[owner.value]??={chat:{default:'allow',tools:{}},subconscious:{default:'allow',tools:{}}};
+   const f=form(panel,async()=>{const saved=await api('/api/settings/servers?user='+encodeURIComponent(owner.value),'PUT',{mcpServers:data.mcpServers,hash:data.hash});data.hash=saved.hash;await save({shared:s});});
+   for(const context of ['chat']){policy[context]??={default:'allow',tools:{}};policy[context].tools??={};const choice=select(['allow','deny'],policy[context].default??'allow');choice.onchange=()=>policy[context].default=choice.value;f.append(label((context==='chat'?'Chat':'Subconscious')+' default for unspecified tools',choice));}
+   const table=el('table');table.className='tool-table';const head=el('tr');for(const name of ['Tool','Exposure','Chat'])head.append(el('th',name));table.append(head);
    for(const tool of data.tools){const row=el('tr'),name=el('td');name.append(el('strong',tool.name));const description=hint(tool.description??'');description.classList.add('description');name.append(description);const exposure=el('td');
-     if(tool.namespace){const b=button('',()=>{const direct=(s.clara.toolExposure[tool.name]??tool.exposure)!=='direct';s.clara.toolExposure[tool.name]=direct?'direct':'deferred';b.textContent=direct?'Exposed':'Discoverable';b.setAttribute('aria-checked',String(direct));});b.className='exposure';b.setAttribute('role','switch');const direct=(s.clara.toolExposure[tool.name]??tool.exposure)==='direct';b.textContent=direct?'Exposed':'Discoverable';b.setAttribute('aria-checked',String(direct));exposure.append(b);}else exposure.textContent='—';row.append(name,exposure);
-     for(const context of ['chat','subconscious']){const cell=el('td'),choice=select([{value:'',label:'Default'},'allow','deny'],policy[context].tools[tool.name]??'');choice.setAttribute('aria-label',tool.name+' '+context);choice.onchange=()=>{if(choice.value)policy[context].tools[tool.name]=choice.value;else delete policy[context].tools[tool.name];};cell.append(choice);row.append(cell);}table.append(row);
-   }f.append(table);saveButton(f,'Save permissions');
+     const connection=Object.entries(data.mcpServers).find(([server])=>tool.name.startsWith('mcp__'+server.replace(/[^a-zA-Z0-9_]/g,'_')+'__'));
+     if(connection){const [server,config]=connection,key=tool.name.slice(('mcp__'+server.replace(/[^a-zA-Z0-9_]/g,'_')+'__').length);config.toolExposure??={};const current=()=>config.toolExposure[key]??tool.exposure;
+       const b=button('',()=>{const direct=current()!=='direct';config.toolExposure[key]=direct?'direct':'deferred';b.textContent=direct?'Exposed':'Discoverable';b.setAttribute('aria-checked',String(direct));});b.className='exposure';b.setAttribute('role','switch');b.textContent=current()==='direct'?'Exposed':'Discoverable';b.setAttribute('aria-checked',String(current()==='direct'));exposure.append(b);
+     }else exposure.textContent='—';row.append(name,exposure);
+     for(const context of ['chat']){const cell=el('td'),choice=select([{value:'',label:'Default'},'allow','deny'],policy[context].tools[tool.name]??'');choice.setAttribute('aria-label',tool.name+' '+context);choice.onchange=()=>{if(choice.value)policy[context].tools[tool.name]=choice.value;else delete policy[context].tools[tool.name];};cell.append(choice);row.append(cell);}table.append(row);
+   }f.append(table,hint('Subconscious tools use the execution profile’s Pi configuration.'));saveButton(f,'Save permissions');
    const connections=form(panel,async()=>{let value;try{value=JSON.parse(serverEditor.value);}catch{throw Error('Provide valid MCP JSON.');}const saved=await api('/api/settings/servers?user='+encodeURIComponent(owner.value),'PUT',{mcpServers:value,hash:data.hash});data.hash=saved.hash;$('settings-message').textContent='Connections saved. Changes will apply after current work finishes.';});connections.append(el('h3','MCP connections'),hint('Native Pi MCP connections. Each named entry uses a URL and headers, or a command and arguments.'));const serverEditor=editor(connections,'json',JSON.stringify(data.mcpServers,null,2));saveButton(connections,'Save MCP connections');
  }
  owner.onchange=()=>load().catch(fail);await load();

@@ -15,20 +15,8 @@
     "@codemirror/lang-javascript": "6.2.5",
     "@codemirror/lang-json": "6.0.2",
     "@codemirror/lang-markdown": "6.5.2",
-    "@earendil-works/pi-coding-agent": "1.5.2",
-    "@earendil-works/pi-mcp": "1.5.2",
     "clara-chat": "file:apps/clara-chat",
     "codemirror": "6.0.2",
-    "pi-clara-ui": "file:apps/clara-chat/packages/pi-clara-ui",
-    "pi-image-workbench": "file:packages/pi-image-workbench",
-    "pi-message-time": "file:packages/pi-message-time",
-    "pi-modular-soul": "file:packages/pi-modular-soul",
-    "pi-notebooks": "file:packages/pi-notebooks",
-    "pi-presence": "file:packages/pi-presence",
-    "pi-scratchpad": "file:packages/pi-scratchpad",
-    "pi-session-archive": "file:packages/pi-session-archive",
-    "pi-songya": "file:packages/pi-songya",
-    "pi-subconscious": "file:packages/pi-subconscious",
     "qrcode": "1.5.4",
     "yaml": "2.9.0"
   },
@@ -37,6 +25,7 @@
     "esbuild": "0.28.1",
     "playwright-core": "1.60.0",
     "typescript": "6.0.3",
-    "ws": "8.23.0"
+    "ws": "8.23.0",
+    "@earendil-works/pi-coding-agent": "1.5.2"
   }
 }

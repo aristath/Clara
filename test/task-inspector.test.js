@@ -13,8 +13,8 @@ import { createClara } from '../src/application.js';
 test('Subconscious shows task sessions and their thoughts, tools, failures and earlier entries without running tasks', { timeout: 20000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'clara-task-inspector-'));
   const peer = fileURLToPath(import.meta.resolve('clara-chat/test/fixture-rpc.js'));
-  const app = await createClara({ dataRoot: root, host: '127.0.0.1', tasks: { enabled: false } },
-    { spawn: (binary, args, options) => spawn(binary, [peer, ...args.slice(2)], { ...options, env: { ...options.env, PI_CODING_AGENT_DIR: options.cwd } }) });
+  const app = await createClara({ dataRoot: root, piDefaultsDir: join(root, 'pi-global'), host: '127.0.0.1', tasks: { enabled: false } },
+    { spawn: (binary, args, options) => spawn(process.execPath, [peer, ...args], { ...options, env: { ...options.env, PI_CODING_AGENT_DIR: options.cwd } }) });
   app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
   t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${app.server.address().port}`;

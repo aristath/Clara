@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SessionManager } from '@earendil-works/pi-coding-agent';
+import { piRequest } from './pi.js';
 import { taskHeader } from '../packages/pi-subconscious/src/tasks.js';
 import { problem } from './accounts.js';
 
@@ -17,7 +17,7 @@ export async function inspectTasks(profiles, user, scheduler, id, offset) {
     const [name, file, extra] = id.split('/');
     if (!taskName.test(name) || !sessionName.test(file) || extra !== undefined) throw problem(400, 'Choose a task session from the list.');
     const path = await guard.path(`tasks/.sessions/${name}/${file}`);
-    const entries = SessionManager.open(path).getEntries();
+    const entries = await (profiles.config.requestPi ?? piRequest)({ ...profiles.config, workspace, agentDir: profiles.config.piDefaultsDir }, 'session.entries', { path });
     const start = Math.max(0, Number(offset) || 0), end = start + 50;
     return { conversation: { id: 'task/' + id, title: name, kind: 'task', status: 'Saved session', sessionFile: path },
       entries: entries.slice(start, end), total: entries.length, next: end < entries.length ? end : null };

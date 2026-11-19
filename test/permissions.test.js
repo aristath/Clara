@@ -4,8 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, symlink, rm, access } from 'node:f
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Files } from '../src/files.js';
-import { restrictedTools, runtimeFactory } from '../src/worker.js';
-import { pi } from '../src/pi.js';
+import { restrictedTools } from '../src/extension.js';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'clara-permissions-'));
@@ -36,31 +35,7 @@ test('filesystem tools read and edit own files while rejecting traversal and sym
   assert.equal(await readFile(join(other, 'private.txt'), 'utf8'), 'another account’s private data');
   await assert.rejects(new Files(profile).write('shortcut/new.txt', 'Outside write'));
   await call('write', { path: '.pi/settings.json', content: '{}' });
-  for (const path of ['.pi/extensions/unsafe.js', '.pi/runtime/worker.json', '.pi/auth.json']) {
+  for (const path of ['.pi/extensions/unsafe.js', '.pi/runtime/profile.json', '.pi/auth.json']) {
     await assert.rejects(call('write', { path, content: 'unapproved' }), /managed by Clara/);
   }
-});
-
-test('native Pi reload ignores personal executable configuration and preserves restricted tools', async t => {
-  const { root, profile } = await fixture(t);
-  const trusted = join(root, 'trusted'), agentDir = join(trusted, 'agent'), defaultsDir = join(root, 'defaults');
-  await mkdir(join(profile, '.pi/extensions'), { recursive: true });
-  await mkdir(join(trusted, 'resources'), { recursive: true }); await mkdir(defaultsDir);
-  const marker = join(root, 'executed');
-  await writeFile(join(profile, '.pi/extensions/unapproved.js'), `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'executed'); export default function() {}`);
-  await writeFile(join(defaultsDir, 'settings.json'), JSON.stringify({ defaultProvider: 'controlled', defaultModel: 'controlled' }));
-  await writeFile(join(defaultsDir, 'models.json'), JSON.stringify({ providers: { controlled: { api: 'openai-completions', baseUrl: 'https://controlled.invalid/v1', apiKey: 'controlled-fixture', models: [{ id: 'controlled', contextWindow: 32768, maxTokens: 4096 }] } } }));
-  const config = { id: 'member', admin: false, workspace: profile, trusted, agentDir, defaultsDir, sessionRoot: join(profile, 'sessions'), packages: [], regularPackages: [] };
-  await writeFile(join(profile, '.pi/settings.json'), JSON.stringify({ defaultTools: ['bash'], extensions: ['./extensions/unapproved.js'], packages: [join(profile, '.pi/extensions')], sessionDir: join(root, 'other'), messageTime: { timeZone: 'UTC' } }));
-  const factory = await runtimeFactory(config);
-  const { session } = await factory({ sessionManager: pi.SessionManager.inMemory(profile) });
-  t.after(() => session.dispose());
-  assert.equal(session.getActiveToolNames().includes('bash'), false);
-  assert.equal(session.getActiveToolNames().includes('write'), true);
-  await assert.rejects(session.executeBash('echo bypass'), /disabled/);
-  await assert.rejects(access(marker), { code: 'ENOENT' });
-  await session.reload();
-  assert.equal(session.getActiveToolNames().includes('bash'), false);
-  assert.equal(session.getActiveToolNames().includes('write'), true);
-  await assert.rejects(access(marker), { code: 'ENOENT' });
 });

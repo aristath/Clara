@@ -39,7 +39,7 @@ test('settings enforce roles, reject stale saves and preserve unrelated configur
   assert.equal(state.personal.defaultThinkingLevel,'low');assert.equal(state.personal.imageWorkbench.characterId,'synthetic');
   await writeFile(join(config.piDefaultsDir,'auth.json'),JSON.stringify({fixture:{type:'api_key',key:'synthetic'}}));
   assert((await settings.advanced(owner)).files.some(file=>file.id==='defaults:auth.json'));
-  settings.context=async()=>({hub:{ready:async()=>({command:async()=>{}})}});
+  settings.context=async()=>({hub:{ready:async()=>({invoke:async()=>[]})}});
   const tools=await settings.tools(owner,'member');
   const first=await settings.servers(owner,'member',{hash:tools.hash,mcpServers:{demo:{url:'https://example.invalid/mcp'}}});
   const second=await settings.servers(owner,'member',{hash:first.hash,mcpServers:{demo:{url:'https://example.invalid/mcp',description:'Updated'}}});

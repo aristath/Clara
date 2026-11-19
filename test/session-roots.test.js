@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionCatalog } from 'clara-chat/src/sessions.js';
 import { Profiles } from '../src/profiles.js';
-import { pi } from '../src/pi.js';
 import { Files } from '../src/files.js';
 
 test('profile aliases and published files with retained hard links remain readable inside their owner folder', async t => {

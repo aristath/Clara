@@ -16,9 +16,9 @@ test('Connect pairs the signed-in account and the tunnel carries its web session
   const root = await mkdtemp(join(tmpdir(), 'clara-mobile-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const peer = fileURLToPath(import.meta.resolve('clara-chat/test/fixture-rpc.js'));
-  const app = await createClara({ dataRoot: root, host: '127.0.0.1', publicUrl: 'https://clara.example', tunnelPort: 0,
+  const app = await createClara({ dataRoot: root, piDefaultsDir: join(root, 'pi-global'), host: '127.0.0.1', publicUrl: 'https://clara.example', tunnelPort: 0,
     allowedHosts: ['127.0.0.1', 'clara.example', '[::1]'], tasks: { enabled: false } },
-    { spawn: (binary, args, options) => spawn(binary, [peer, ...args.slice(2)], { ...options, env: { ...options.env, PI_CODING_AGENT_DIR: options.cwd } }) });
+    { spawn: (binary, args, options) => spawn(process.execPath, [peer, ...args], { ...options, env: { ...options.env, PI_CODING_AGENT_DIR: options.cwd } }) });
   t.after(() => app.close());
   app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
   if (!app.tunnel.listening) await once(app.tunnel, 'listening');

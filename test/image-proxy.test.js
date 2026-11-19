@@ -21,7 +21,7 @@ test('generated image and video links open without login, including HEAD and ran
     res.end(req.method === 'HEAD' ? undefined : body);
   });
   upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
-  const app = await createClara({ dataRoot: root, host: '127.0.0.1', tasks: { enabled: false },
+  const app = await createClara({ dataRoot: root, piDefaultsDir: join(root, 'pi-global'), host: '127.0.0.1', tasks: { enabled: false },
     imageWorkbench: { baseUrl: `http://127.0.0.1:${upstream.address().port}/`, adminToken: 'controlled-server-token' } });
   app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
   t.after(async () => { await app.close(); await new Promise(resolve => upstream.close(resolve)); await rm(root, { recursive: true, force: true }); });

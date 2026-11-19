@@ -1,15 +1,13 @@
 import { readFile, readdir, unlink, access } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { getSupportedThinkingLevels } from '@earendil-works/pi-ai/compat';
-import { piInternal } from './pi.js';
+import { piRequest } from './pi.js';
 import { parseSoul } from '../packages/pi-modular-soul/src/document.js';
 import { taskHeader } from '../packages/pi-subconscious/src/tasks.js';
 import { problem, userID } from './accounts.js';
 import { sharedDirectory, sharedSettingsPath } from './preferences.js';
 import { publishJSON, serial } from './storage.js';
-import { audioRequest } from './audio.js';
+import { audioRequest } from './audio-client.js';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -24,19 +22,20 @@ export class Settings {
   constructor(config, profiles, accounts, changed) {Object.assign(this,{config,profiles,accounts,changed});}
   async shared(){return readJSON(sharedSettingsPath(this.config));}
   async profile(user){return (await this.profiles.initialize(user)).settings;}
-  async models(){
-    const runtime=await ModelRuntime.create({modelsPath:join(sharedDirectory(this.config),'models.json'),authPath:join(sharedDirectory(this.config),'auth.json'),refreshOnCreate:false});
-    const shared=await this.shared(),configured=await readJSON(join(sharedDirectory(this.config),'models.json'));
-    const providers=new Set([...runtime.getRegisteredProviderIds(),...Object.keys(configured.providers??{})]);
-    return runtime.getModels().filter(m=>providers.has(m.provider)||runtime.hasConfiguredAuth(m.provider)||m.provider===shared.defaultProvider).map(m=>({provider:m.provider,id:m.id,name:m.name,thinkingLevels:getSupportedThinkingLevels(m),contextWindow:m.contextWindow}));
+  async modelData(){
+    const user = (await this.users()).find(user => user.admin && !user.disabled);
+    if (!user) return { models: [], defaults: { compaction: {}, retry: {} } };
+    const { workspace } = await this.profiles.initialize(user);
+    return (this.config.requestPi ?? piRequest)({ workspace, agentDir: sharedDirectory(this.config), piCommand: this.config.piCommand }, 'settings');
   }
+  async models(){ return (await this.modelData()).models; }
   async view(user){
+    const { defaults, models } = await this.modelData();
     const shared=await this.shared(),personal=await this.profile(user);
-    const {SETTINGS_DEFAULTS}=await piInternal('./core/settings-defaults.js');
     const result={user,personal:{defaultThinkingLevel:personal.defaultThinkingLevel??'',imageWorkbench:{characterId:personal.imageWorkbench?.characterId??''}},
-      model:{provider:shared.defaultProvider,id:shared.defaultModel},defaults:{compaction:SETTINGS_DEFAULTS.compaction,retry:SETTINGS_DEFAULTS.retry},pending:this.pending===true};
-    if(user.admin){const application=await this.application();Object.assign(result,{shared,sharedHash:hash(JSON.stringify(shared)),application,applicationHash:hash(JSON.stringify(application)),users:await this.users(),models:await this.models(),links:{songya:personal.songya?.[0]?.adminUrl}});}
-    else result.models=(await this.models()).filter(m=>m.provider===shared.defaultProvider&&m.id===shared.defaultModel);
+      model:{provider:shared.defaultProvider,id:shared.defaultModel},defaults,pending:this.pending===true};
+    if(user.admin){const application=await this.application();Object.assign(result,{shared,sharedHash:hash(JSON.stringify(shared)),application,applicationHash:hash(JSON.stringify(application)),users:await this.users(),models,links:{songya:personal.songya?.[0]?.adminUrl}});}
+    else result.models=models.filter(m=>m.provider===shared.defaultProvider&&m.id===shared.defaultModel);
     return result;
   }
   async application(){return readJSON(this.config.configPath,{});}
@@ -84,9 +83,9 @@ export class Settings {
   async owner(id){const state=await this.accounts.read();const user=state.users[userID(id)];if(!user)throw problem(404,'User not found.');await this.profiles.initialize(user);return user;}
   async tools(user,owner){
     admin(user);const target=await this.owner(owner),context=await this.context(target),chat=await context.hub.ready();
-    await chat.command('prompt',{message:'/clara-settings-tools'},30000);
+    const tools = await chat.invoke('tools');
     const document=await readJSON(join(this.profiles.folder(target.id),'.pi/mcp.json'),{mcpServers:{}});
-    return {tools:await readJSON(join(this.profiles.trusted(target.id),'tools.json'),[]),mcpServers:document.mcpServers??{},hash:hash(JSON.stringify(document))};
+    return {tools,mcpServers:document.mcpServers??{},hash:hash(JSON.stringify(document))};
   }
   async servers(user,owner,input){
     admin(user);const target=await this.owner(owner),path=join(this.profiles.folder(target.id),'.pi/mcp.json');
@@ -95,7 +94,7 @@ export class Settings {
       if(!/^[\w.-]+$/.test(name)||!server||typeof server!=='object'||Array.isArray(server))throw problem(400,'Use a named MCP server object.');
       if(server.url){try{if(!['http:','https:'].includes(new URL(server.url).protocol))throw Error();}catch{throw problem(400,'Use an HTTP(S) MCP address.');}}
       else if(typeof server.command!=='string'||!server.command.trim())throw problem(400,'An MCP server needs a URL or command.');
-      if(server.exposure!=='hidden')server.exposure='deferred';
+      server.exposure ??= 'deferred';
     }
     const document=await readJSON(path,{mcpServers:{}});
     if(input.hash!==hash(JSON.stringify(document)))throw problem(409,'MCP connections changed. Reload before saving.');
@@ -167,6 +166,8 @@ export class Settings {
       files.push({id:'user:'+user.id,label:user.id+' · Pi settings',path:join(path,'settings.json')});
       roots.push({id:user.id,label:user.id,path});
     }
+    const privateProfile = join(this.config.dataRoot, 'users/clara/.pi');
+    try { await access(join(privateProfile, 'settings.json')); files.push({id:'subconscious-profile',label:'Subconscious · Pi settings',path:join(privateProfile, 'settings.json')}); roots.push({id:'subconscious',label:'Subconscious',path:privateProfile}); } catch(error) { if(error.code!=='ENOENT')throw error; }
     for(const root of roots)for(const file of native){const path=join(root.path,file);try{await access(path);files.push({id:root.id+':'+file,label:root.label+' · '+file,path});}catch(e){if(e.code!=='ENOENT')throw e;}}
     return files;
   }

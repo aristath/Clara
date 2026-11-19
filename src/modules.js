@@ -1,3 +1,6 @@
+import { readFile, mkdir } from 'node:fs/promises';
+import { sharedDirectory } from './preferences.js';
+import { publishJSON } from './storage.js';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
@@ -35,8 +38,8 @@ export function modulePackages(packages = [], config = {}) {
 }
 
 export function subconsciousClient(context) {
-  return new Client(loadConfig(join(context.agentDir, 'settings.json'), {
-    agentDir: context.agentDir, sessionFactoryModule: context.workerPath,
+  return new Client(loadConfig(join(context.workspace, '.pi/settings.json'), {
+    agentDir: context.agentDir,
   }));
 }
 
@@ -50,4 +53,13 @@ export async function stopSubconscious(client) {
   } catch (error) {
     if (!['ENOENT', 'ECONNREFUSED'].includes(error.code)) throw error;
   }
+}
+
+export async function configureModules(config) {
+  const directory = sharedDirectory(config);
+  await mkdir(directory, { recursive: true });
+  const path = join(directory, 'settings.json');
+  const settings = JSON.parse(await readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return '{}'; throw error; }));
+  const packages = modulePackages(settings.packages ?? [], config);
+  if (JSON.stringify(packages) !== JSON.stringify(settings.packages)) await publishJSON(path, { ...settings, packages });
 }

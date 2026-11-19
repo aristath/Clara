@@ -12,7 +12,7 @@ import { Settings } from './settings.js';
 import { sharedDirectory } from './preferences.js';
 import { createServer } from 'node:http';
 import QRCode from 'qrcode';
-import { subconsciousEnabled, subconsciousClient, stopSubconscious } from './modules.js';
+import { subconsciousEnabled, subconsciousClient, stopSubconscious, configureModules } from './modules.js';
 import { readScratchpad, scratchpadPath, addNote, editNote, removeNote } from 'pi-scratchpad/store';
 import { inspectTasks } from './task-inspector.js';
 
@@ -33,6 +33,7 @@ export async function createClara(input, dependencies = {}) {
     defaultSoul: input.defaultSoul ?? fileURLToPath(new URL('../defaults/SOUL.md', import.meta.url)) };
   config.piDefaultsDir = sharedDirectory(config);
   config.configPath = input.configPath ?? join(config.dataRoot,'config.json');
+  await configureModules(config);
   const accounts = new Accounts(config.dataRoot, dependencies.auth);
   await accounts.initialize();
   const profiles = new Profiles(config), contexts = new Map();

@@ -8,8 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Profiles } from '../src/profiles.js';
-import { runtimeFactory } from '../src/worker.js';
-import { pi } from '../src/pi.js';
 import { createClara } from '../src/application.js';
 import { Accounts } from '../src/accounts.js';
 import { modulePackages, modulePaths, subconsciousPackage, subconsciousClient, stopSubconscious } from '../src/modules.js';
@@ -25,36 +23,9 @@ test('bundled switches preserve third-party packages and administrator-controlle
   assert.deepEqual(regular, [thirdParty, modulePaths.presence, modulePaths.subconscious]);
 });
 
-test('administrator module activation controls native Pi tools despite personal package overrides', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'clara-module-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  for (const admin of [false, true]) for (const enabled of [false, true]) {
-    const profiles = new Profiles({ dataRoot: root, regularPackages: ['pi-subconscious'], modules: { subconscious: { enabled } } });
-    const context = await profiles.context({ id: `user_${admin}_${enabled}`, admin });
-    const path = join(context.agentDir, 'settings.json');
-    const settings = JSON.parse(await readFile(path, 'utf8'));
-    settings.packages = enabled ? [] : [subconsciousPackage];
-    settings.modules = { subconscious: { enabled: !enabled } };
-    await writeFile(path, JSON.stringify(settings));
-    const worker = JSON.parse(await readFile(context.workerConfig, 'utf8'));
-    const factory = await runtimeFactory(worker);
-    const { session } = await factory({ sessionManager: pi.SessionManager.inMemory(context.workspace) });
-    try {
-      assert.equal(session.getAllTools().some(tool => tool.name === 'subconscious_reflect'), enabled);
-      await session.reload();
-      assert.equal(session.getAllTools().some(tool => tool.name === 'subconscious_reflect'), enabled);
-      assert.equal(context.innerLife.subconsciousPackage, subconsciousPackage);
-    } finally {
-      await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
-      session.dispose();
-      await stopSubconscious(subconsciousClient(context));
-    }
-  }
-});
-
 test('disabling the module stops its coordinator and scheduled tasks while retaining private state', async t => {
   const root = await mkdtemp(join(tmpdir(), 'clara-disabled-module-'));
-  const config = { dataRoot: root, host: '127.0.0.1', modules: { subconscious: { enabled: false } }, tasks: { enabled: true },
+  const config = { dataRoot: root, piDefaultsDir: join(root, 'pi-global'), host: '127.0.0.1', modules: { subconscious: { enabled: false } }, tasks: { enabled: true },
     defaultSoul: fileURLToPath(new URL('../defaults/SOUL.md', import.meta.url)) };
   const accounts = new Accounts(root);
   await accounts.initialize();
