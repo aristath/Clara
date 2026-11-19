@@ -7,100 +7,200 @@
   --muted:#a3a7ae;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-[hidden] { display: none !important; }
+[hidden] {
+  display: none !important;
+}
 
-body { margin: 0; }
+body {
+  margin: 0;
+}
 
-a { color: inherit; }
+a {
+  color: inherit;
+}
 
-.pairing-qr { display: block; width: 17.5rem; max-width: 100%; height: auto; }
+.pairing-qr {
+  display: block;
+  width: 17.5rem;
+  max-width: 100%;
+  height: auto;
+}
 
 button,
 input,
 textarea,
-select { font: inherit; color: inherit; background: #1f2125; border: 1px solid var(--line); border-radius: .375rem; }
-
-button {
-  cursor: pointer; min-height: 2.625rem; padding: .375rem .875rem;
-
-  &:disabled { opacity: .5; cursor: default; }
+select {
+  font: inherit;
+  color: inherit;
+  background: #1f2125;
+  border: 1px solid var(--line);
+  border-radius: .375rem;
 }
 
-button, a, input, textarea, select {
-  &:focus-visible { outline: .125rem solid #c8cbd2; outline-offset: .1875rem; }
+button {
+  cursor: pointer;
+  min-height: 2.625rem;
+  padding: .375rem .875rem;
+
+  &:disabled {
+    opacity: .5;
+    cursor: default;
+  }
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  &:focus-visible {
+    outline: .125rem solid #c8cbd2;
+    outline-offset: .1875rem;
+  }
 }
 
 input,
 textarea,
-select { width: 100%; padding: .5rem .625rem; }
+select {
+  width: 100%;
+  padding: .5rem .625rem;
+}
 
-textarea { resize: vertical; font: .875rem/1.6 ui-monospace, monospace; tab-size: 2; }
+textarea {
+  resize: vertical;
+  font: .875rem/1.6 ui-monospace, monospace;
+  tab-size: 2;
+}
 
 label {
-  display: block; margin-bottom: .875rem;
+  display: block;
+  margin-bottom: .875rem;
 
-  & input, & select { display: block; margin-top: .25rem; }
+  & input,
+  & select {
+    display: block;
+    margin-top: .25rem;
+  }
 }
 
 form {
-  & > button { margin-top: .5rem; }
+  & > button {
+    margin-top: .5rem;
+  }
 }
 
-h1 { font-size: 1.75rem; font-weight: 600; line-height: 1.25; margin: .5rem 0 1rem; }
+h1 {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: .5rem 0 1rem;
+}
 
-h2 { font-size: 1.25rem; font-weight: 600; }
+h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
 
-h3 { font-size: 1.0625rem; }
+h3 {
+  font-size: 1.0625rem;
+}
 
-p { max-width: 65ch; }
+p {
+  max-width: 65ch;
+}
 
-.auth-page { min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem; }
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
 
-.auth-panel { width: min(100%, 25rem); }
+.auth-panel {
+  width: min(100%, 25rem);
+}
 
-.brand { margin: 0 0 2rem; font-size: 1.125rem; font-weight: 600; }
+.brand {
+  margin: 0 0 2rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
 
 #description,
 .account-page > p,
-section > p { color: var(--muted); }
+section > p {
+  color: var(--muted);
+}
 
 .auth-panel {
   & form {
     margin-top: 2rem;
 
-    & > button { width: 100%; }
+    & > button {
+      width: 100%;
+    }
   }
 }
 
 #message,
-.result { min-height: 1.6em; overflow-wrap: anywhere; }
+.result {
+  min-height: 1.6em;
+  overflow-wrap: anywhere;
+}
 
-.account-page { width: min(100%, 52rem); margin: auto; padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(2rem, env(safe-area-inset-bottom)); }
+.account-page {
+  width: min(100%, 52rem);
+  margin: auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(2rem, env(safe-area-inset-bottom));
+}
 
-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 2rem; }
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
 
-section { padding: 1rem 0 1.5rem; border-top: 1px solid var(--line); }
+section {
+  padding: 1rem 0 1.5rem;
+  border-top: 1px solid var(--line);
+}
 
-.account-form { max-width: 30rem; }
+.account-form {
+  max-width: 30rem;
+}
 
 .account-row {
-  padding: 1rem 0; border-bottom: 1px solid var(--line);
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
 
-  & h3 { margin: 0 0 .5rem; }
+  & h3 {
+    margin: 0 0 .5rem;
+  }
 }
 
 .account-actions {
-  display: flex; flex-wrap: wrap; gap: .5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
 
-  & input { flex: 1; min-width: 10rem; }
+  & input {
+    flex: 1;
+    min-width: 10rem;
+  }
 }
 
 @media (max-width: 34rem) {
   nav {
     align-items: flex-start;
 
-    & button { max-width: 12rem; }
+    & button {
+      max-width: 12rem;
+    }
   }
 }
