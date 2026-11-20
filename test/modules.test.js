@@ -78,6 +78,11 @@ test('the app hosts reflections and scheduled tasks on the same foreground gate'
   const status = await client.call('status');
   assert.ok(status.clients.some(row => row.id === 'controlled-chat' && row.busy));
   assert.ok(status.clients.some(row => row.id === 'ssh-chat' && row.busy), 'ownership handoff lost an active SSH chat');
+  await writeFile(join(context.workspace, 'tasks/manual.js'), '/**\n * @every 6 months\n * @mode deterministic\n */\nexport default () => {};');
+  const queued = await client.call('task.enqueue', { task: 'manual.js', key: 'controlled-task-request' });
+  assert.equal(queued.status, 'queued');
+  assert.equal(app.tasks.state(context.workspace).value.requests[queued.id].name, 'manual.js');
+  await assert.rejects(client.call('task.enqueue', { task: '../other/tasks/manual.js', key: 'bad-task-request' }), /filename/);
   const global = JSON.parse(await readFile(join(config.piDefaultsDir, 'settings.json'), 'utf8'));
   assert.equal(global.subconscious.autoStart, false);
   app.tasks.gate.remove('controlled-chat'); app.tasks.gate.remove('ssh-chat');

@@ -71,7 +71,9 @@ export async function createClara(input, dependencies = {}) {
                 for (const { id, ...data } of clients) background.update(id, data);
               } catch (error) { if (!['ENOENT', 'ECONNREFUSED'].includes(error.code)) throw error; }
               await stopSubconscious(client);
-              subconsciousServices.set(user.id, await startService(client.config, { gate: background }));
+              subconsciousServices.set(user.id, await startService(client.config, {
+                gate: background, enqueueTask: tasks && ((name, key) => tasks.request(user.id, name, key)),
+              }));
             }
           }
           else await stopSubconscious(client);
