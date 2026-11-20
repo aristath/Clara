@@ -60,15 +60,25 @@ test('the app hosts reflections and scheduled tasks on the same foreground gate'
   const accounts = new Accounts(root); await accounts.initialize();
   const owner = await accounts.create({ id: 'owner', password: 'controlled password' });
   const context = await new Profiles(config).context(owner.user), client = subconsciousClient(context);
+  const previous = await startService(client.config, { schedule: false });
+  await previous.coordinator.gate.foreground('ssh-chat', { pid: process.pid });
+  const before = JSON.parse(await readFile(join(client.config.dataDir, 'service.lock/owner.json'), 'utf8'));
   const app = await createClara(config);
-  t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await previous.close(); await rm(root, { recursive: true, force: true }); });
   app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
   const deadline = Date.now() + 5000;
-  while (!existsSync(client.config.socketPath) && Date.now() < deadline) await delay(10);
+  while (Date.now() < deadline) {
+    const lock = await readFile(join(client.config.dataDir, 'service.lock/owner.json'), 'utf8').then(JSON.parse).catch(() => ({}));
+    if (lock.token && lock.token !== before.token && existsSync(client.config.socketPath)) break;
+    await delay(10);
+  }
   const lock = JSON.parse(await readFile(join(client.config.dataDir, 'service.lock/owner.json'), 'utf8'));
   assert.equal(lock.pid, process.pid, 'the app started a separate coordinator process');
   await app.tasks.gate.foreground('controlled-chat', { pid: process.pid });
   const status = await client.call('status');
   assert.ok(status.clients.some(row => row.id === 'controlled-chat' && row.busy));
-  app.tasks.gate.remove('controlled-chat');
+  assert.ok(status.clients.some(row => row.id === 'ssh-chat' && row.busy), 'ownership handoff lost an active SSH chat');
+  const global = JSON.parse(await readFile(join(config.piDefaultsDir, 'settings.json'), 'utf8'));
+  assert.equal(global.subconscious.autoStart, false);
+  app.tasks.gate.remove('controlled-chat'); app.tasks.gate.remove('ssh-chat');
 });

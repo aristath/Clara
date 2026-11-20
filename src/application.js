@@ -65,7 +65,14 @@ export async function createClara(input, dependencies = {}) {
             subconsciousClients.set(user.id, client);
           }
           if (subconsciousEnabled(config)) {
-            if (!subconsciousServices.has(user.id)) subconsciousServices.set(user.id, await startService(client.config, { gate: background }));
+            if (!subconsciousServices.has(user.id)) {
+              try {
+                const { clients } = await client.call('status');
+                for (const { id, ...data } of clients) background.update(id, data);
+              } catch (error) { if (!['ENOENT', 'ECONNREFUSED'].includes(error.code)) throw error; }
+              await stopSubconscious(client);
+              subconsciousServices.set(user.id, await startService(client.config, { gate: background }));
+            }
           }
           else await stopSubconscious(client);
         } catch (error) {
@@ -295,11 +302,11 @@ export async function createClara(input, dependencies = {}) {
   tunnel?.on('upgrade', (...args) => app.server.emit('upgrade', ...args));
   app.server.once('listening', () => {
     tunnel?.listen(config.tunnelPort, '::1');
-    tasks?.start();
     startingSubconscious = (async () => {
       for (const user of Object.values((await accounts.read()).users)) {
         if (!user.disabled) await userContext(user).catch(error => console.error(`Subconscious for ${user.id}: ${error.message}`));
       }
+      tasks?.start();
     })().catch(error => console.error(`Subconscious startup: ${error.message}`));
   });
   return { ...app, accounts, profiles, tasks, settings, tunnel,
