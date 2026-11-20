@@ -52,3 +52,23 @@ test('disabling the module stops its coordinator and scheduled tasks while retai
   assert.equal(response.status, 409);
   assert.match((await response.json()).error, /module is disabled/);
 });
+
+test('the app hosts reflections and scheduled tasks on the same foreground gate', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'clara-shared-background-'));
+  const config = { dataRoot: root, piDefaultsDir: join(root, 'pi-global'), host: '127.0.0.1',
+    modules: { subconscious: { enabled: true } }, defaultSoul: fileURLToPath(new URL('../defaults/SOUL.md', import.meta.url)) };
+  const accounts = new Accounts(root); await accounts.initialize();
+  const owner = await accounts.create({ id: 'owner', password: 'controlled password' });
+  const context = await new Profiles(config).context(owner.user), client = subconsciousClient(context);
+  const app = await createClara(config);
+  t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
+  app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
+  const deadline = Date.now() + 5000;
+  while (!existsSync(client.config.socketPath) && Date.now() < deadline) await delay(10);
+  const lock = JSON.parse(await readFile(join(client.config.dataDir, 'service.lock/owner.json'), 'utf8'));
+  assert.equal(lock.pid, process.pid, 'the app started a separate coordinator process');
+  await app.tasks.gate.foreground('controlled-chat', { pid: process.pid });
+  const status = await client.call('status');
+  assert.ok(status.clients.some(row => row.id === 'controlled-chat' && row.busy));
+  app.tasks.gate.remove('controlled-chat');
+});

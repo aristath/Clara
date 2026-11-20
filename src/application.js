@@ -15,6 +15,8 @@ import QRCode from 'qrcode';
 import { subconsciousEnabled, subconsciousClient, stopSubconscious, configureModules } from './modules.js';
 import { readScratchpad, scratchpadPath, addNote, editNote, removeNote } from 'pi-scratchpad/store';
 import { inspectTasks } from './task-inspector.js';
+import { Gate } from '../packages/pi-subconscious/src/gate.js';
+import { startService } from '../packages/pi-subconscious/src/service.js';
 
 const publicDir = new URL('../public/', import.meta.url);
 const chatPublic = new URL('../public/', import.meta.resolve('clara-chat/src/server.js'));
@@ -38,11 +40,13 @@ export async function createClara(input, dependencies = {}) {
   await accounts.initialize();
   const profiles = new Profiles(config), contexts = new Map();
   const subconsciousClients = new Map();
+  const subconsciousServices = new Map();
+  const background = new Gate();
   let startingSubconscious = Promise.resolve();
   let tasks;
-  try { tasks = await createTasks(config, accounts, profiles); }
+  try { tasks = await createTasks(config, accounts, profiles, background); }
   catch (error) { console.error(`Scheduled tasks could not start: ${error.message}. Frontend chats remain available.`); }
-  if (tasks) config.foreground = tasks.gate;
+  if (subconsciousEnabled(config)) config.foreground = background;
   let app;
   const identity = request => accounts.authenticate(cookieToken(request));
   async function requireIdentity(request) {
@@ -60,7 +64,9 @@ export async function createClara(input, dependencies = {}) {
             client = subconsciousClient(context);
             subconsciousClients.set(user.id, client);
           }
-          if (subconsciousEnabled(config)) await client.ensure();
+          if (subconsciousEnabled(config)) {
+            if (!subconsciousServices.has(user.id)) subconsciousServices.set(user.id, await startService(client.config, { gate: background }));
+          }
           else await stopSubconscious(client);
         } catch (error) {
           console.error(`Subconscious for ${user.id}: ${error.message}. Existing data has been preserved.`);
@@ -300,12 +306,14 @@ export async function createClara(input, dependencies = {}) {
     async close() {
       const tunnelClosed = tunnel ? new Promise(resolve => tunnel.close(resolve)) : Promise.resolve();
       clearTimeout(reloadTimer);
+      await startingSubconscious;
+      const closingSubconscious = Promise.allSettled([...subconsciousServices.values()].map(service => service.close()));
+      background.stop();
       await tasks?.close();
       await app.close();
       tunnel?.closeAllConnections();
       await tunnelClosed;
-      await startingSubconscious;
-      const results = await Promise.allSettled([...subconsciousClients.values()].map(stopSubconscious));
+      const results = await closingSubconscious;
       for (const result of results) if (result.status === 'rejected') console.error(`Subconscious shutdown: ${result.reason.message}`);
     },
   };
