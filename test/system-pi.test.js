@@ -109,7 +109,10 @@ test('scheduled inference uses the private execution profile, retains source own
   let saved, initialized = 0;
   const control = () => ({ gate, sessionFile: saved, saveSession: file => { saved = file; }, release: () => initialized++ });
   await runTask(task, { ...context, executionCwd: clara }, control()); const original = saved;
+  assert.equal(calls[0].model,'base','An omitted task model uses the execution profile default');
+  task.model='controlled/alternate';
   await runTask(task, { ...context, executionCwd: clara }, control());
+  assert.equal(calls[1].model,'alternate','An explicit task model overrides the continued session selection');
   assert.equal(saved, original); assert.equal(initialized, 2);
   assert.ok(saved.startsWith(join(context.workspace, 'tasks/.sessions/example.js')));
   const transcript = await piRequest(context, 'session.read', { path: saved });
@@ -117,6 +120,8 @@ test('scheduled inference uses the private execution profile, retains source own
   assert.ok(JSON.stringify(calls[0].messages).includes('PRIVATE_SOUL_MARKER'));
   assert.ok(JSON.stringify(calls[0].messages).includes(context.workspace + '/DAILY_LOG.md'));
   assert.equal(transcript.entries.filter(entry => entry.type === 'custom_message' && entry.customType === 'pi-subconscious:task').length, 2);
+  assert.equal((await profiles.settings(user)).defaultModel,undefined);
+  assert.equal(JSON.parse(await readFile(join(context.agentDir,'settings.json'),'utf8')).defaultModel,'base');
 });
 
 test('private reflections run through native Pi, finish with durable receipts and retain their inspector transcript', { timeout: 30000 }, async t => {
