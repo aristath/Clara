@@ -29,6 +29,33 @@ export class Settings {
     return (this.config.requestPi ?? piRequest)({ workspace, agentDir: sharedDirectory(this.config), piCommand: this.config.piCommand }, 'settings');
   }
   async models(){ return (await this.modelData()).models; }
+  async connections(user,input){
+    admin(user);
+    const path=join(sharedDirectory(this.config),'models.json');
+    const current=await readJSON(path,{providers:{}}),revision=hash(JSON.stringify(current));
+    if(input===undefined)return {document:current,hash:revision};
+    return this.write(async()=>{
+      if(input.hash!==hash(JSON.stringify(await readJSON(path,{providers:{}}))))throw problem(409,'Connections changed. Reload before saving.');
+      const document=input.document;
+      if(!document||typeof document!=='object'||Array.isArray(document)||!document.providers||typeof document.providers!=='object'||Array.isArray(document.providers))throw problem(400,'Provide named Pi connections.');
+      for(const [id,provider] of Object.entries(document.providers)){
+        if(!id.trim()||!provider||typeof provider!=='object'||Array.isArray(provider))throw problem(400,'Each connection needs an ID and settings.');
+        if(provider.baseUrl){try{if(!['http:','https:'].includes(new URL(provider.baseUrl).protocol))throw Error();}catch{throw problem(400,'Use an HTTP(S) connection URL.');}}
+        if(provider.models!==undefined){
+          if(!Array.isArray(provider.models)||provider.models.some(m=>!m||typeof m.id!=='string'||!m.id.trim()))throw problem(400,'Each model needs an ID.');
+          if(new Set(provider.models.map(m=>m.id)).size!==provider.models.length)throw problem(400,'Model IDs must be unique within a connection.');
+          for(const m of provider.models)for(const key of ['contextWindow','maxTokens'])if(m[key]!==undefined&&(!Number.isInteger(m[key])||m[key]<1))throw problem(400,'Token limits must be positive whole numbers.');
+        }
+      }
+      const shared=await this.shared(),selected=current.providers?.[shared.defaultProvider];
+      if(selected){
+        const next=document.providers[shared.defaultProvider];
+        if(!next||selected.models?.some(m=>m.id===shared.defaultModel)&&!next.models?.some(m=>m.id===shared.defaultModel))throw problem(400,'Choose another shared default before removing its connection or model.');
+      }
+      await publishJSON(path,document);this.pending=true;this.changed();
+      return {saved:true,pending:true,hash:hash(JSON.stringify(document))};
+    });
+  }
   async view(user){
     const { defaults, models } = await this.modelData();
     const shared=await this.shared(),personal=await this.profile(user);
@@ -214,6 +241,8 @@ export class Settings {
     const method=req.method,path=url.pathname;
     if(path==='/api/settings'){
       if(method==='GET')json(res,await this.view(user));else if(method==='PUT')json(res,await this.save(user,await body(req)));else throw problem(405,'Use GET or PUT.');
+    }else if(path==='/api/settings/connections'){
+      if(!['GET','PUT'].includes(method))throw problem(405,'Use GET or PUT.');json(res,await this.connections(user,method==='PUT'?await body(req):undefined));
     }else if(path==='/api/settings/soul/parse'&&method==='POST'){
       const input=await body(req);json(res,{document:parseSoul(input.text,true)});
     }else if(path==='/api/settings/soul'){

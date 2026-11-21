@@ -48,6 +48,13 @@ Clara does not maintain a second settings merger or force shared values over
 personal preferences. Administrator changes for everyone belong in global Pi
 configuration; personal changes belong in that profile's configuration.
 
+Settings → Model lets administrators add, edit and remove connections in shared
+Pi `models.json`, and choose the default model for new chats. Each connection
+can contain multiple models. The plain-text selector beside context usage
+switches the current chat between available models from every connection.
+Switching requires an idle chat and preserves its conversation and unsent draft.
+Pi records the selection in that session; the shared default stays unchanged.
+
 Only administrators can change shared configuration or install extensions
 through Clara. Regular users receive administrator-selected extensions,
 guarded filesystem tools and no shell access. These are application controls,

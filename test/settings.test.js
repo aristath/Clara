@@ -46,6 +46,31 @@ test('settings enforce roles, reject stale saves and preserve unrelated configur
   assert.notEqual(first.hash,second.hash);
 });
 
+test('connections use native Pi config, preserve settings and protect admin writes and the shared default',async t=>{
+  const {config,owner,member,settings}=await fixture(t),path=join(config.piDefaultsDir,'models.json');
+  await assert.rejects(settings.connections(member),{status:403});
+  const first=await settings.connections(owner);
+  const document={providers:{local:{api:'openai-completions',baseUrl:'http://127.0.0.1:8080/v1',apiKey:'synthetic',compat:{supportsStore:false},models:[{id:'chat',contextWindow:262144,maxTokens:131072,input:['text','image']}]}}};
+  const saved=await settings.connections(owner,{document,hash:first.hash});
+  assert.deepEqual(JSON.parse(await readFile(path,'utf8')),document);
+  await assert.rejects(settings.connections(owner,{document,hash:first.hash}),{status:409});
+  await assert.rejects(settings.connections(member,{document,hash:saved.hash}),{status:403});
+  for(const models of [[{id:'chat'},{id:'chat'}],[{id:''}],[{id:'chat',contextWindow:0}]]){
+    const invalid=structuredClone(document);invalid.providers.local.models=models;
+    await assert.rejects(settings.connections(owner,{document:invalid,hash:saved.hash}),{status:400});
+  }
+  const sharedPath=join(config.piDefaultsDir,'settings.json');
+  const shared={...await settings.shared(),defaultProvider:'local',defaultModel:'chat'};
+  await writeFile(sharedPath,JSON.stringify(shared));
+  await assert.rejects(settings.connections(owner,{document:{providers:{}},hash:saved.hash}),{status:400});
+  const added=structuredClone(document);added.providers.remote={api:'openai-completions',baseUrl:'https://example.invalid/v1',apiKey:'synthetic-remote',models:[{id:'second',contextWindow:1048576}]};
+  const next=await settings.connections(owner,{document:added,hash:saved.hash});
+  assert.deepEqual(JSON.parse(await readFile(path,'utf8')),added);
+  delete added.providers.remote;
+  await settings.connections(owner,{document:added,hash:next.hash});
+  assert.deepEqual(JSON.parse(await readFile(sharedPath,'utf8')),shared);
+});
+
 test('SOUL source round trips preserve headers and tasks are validated without executing their code',async t=>{
   const {root,owner,profiles,settings}=await fixture(t);
   await profiles.initialize(owner);

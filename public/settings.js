@@ -31,7 +31,7 @@ function general(parent){
  const mode=select([{value:'followUp',label:'Queue until the current run finishes'},{value:'steer',label:'Send at Pi’s next steering boundary'}],state.shared.clara?.sendMode??'followUp');
  f.append(label('Household timezone',zone),label('Default behaviour when sending during a response',mode),hint('Messages wait in Pi’s queue until their delivery boundary.'));saveButton(f);
 }
-function model(parent){
+async function model(parent){
  const active=state.models.find(m=>m.provider===state.model.provider&&m.id===state.model.id);
  let picker;
  const f=form(parent,async()=>{
@@ -41,7 +41,7 @@ function model(parent){
      s.compaction={...s.compaction,enabled:compact.querySelector('input').checked,reserveTokens:Number(reserve.value),keepRecentTokens:Number(keep.value)};value.shared=s;}
    await save(value);
  });
- if(state.user.admin){picker=select(state.models.map(m=>({value:m.provider+'/'+m.id,label:m.name+' · '+m.provider})),state.model.provider+'/'+state.model.id);f.append(label('Shared model',picker),hint('The same model is used for everyone. Changing it waits for current work to finish.'));}
+ if(state.user.admin){picker=select(state.models.map(m=>({value:m.provider+'/'+m.id,label:m.name+' · '+m.provider})),state.model.provider+'/'+state.model.id);f.append(label('Shared default model',picker),hint('Used for new chats for everyone. Existing chats keep their selected model.'));}
  else f.append(hint('Shared model: '+(active?.name??state.model.id??'Not configured')));
  const thinking=select([{value:'',label:'Pi default'},...(active?.thinkingLevels??[]).map(value=>({value,label:value}))],state.personal.defaultThinkingLevel);
  f.append(label('Your thinking level',thinking));
@@ -53,6 +53,45 @@ function model(parent){
    const context=el('fieldset');context.append(el('legend','Pi context and compaction'));compact=check('Automatic compaction',c.enabled);reserve=number(c.reserveTokens);keep=number(c.keepRecentTokens);context.append(compact,label('Tokens reserved for the response',reserve),label('Recent tokens to keep uncompacted',keep),hint('Uses Pi’s native context management.'));f.append(context);
  }
  saveButton(f);
+ if(state.user.admin)await connections(parent,()=>{picker.replaceChildren(...state.models.map(m=>{const o=el('option',m.name+' · '+m.provider);o.value=m.provider+'/'+m.id;return o;}));picker.value=state.model.provider+'/'+state.model.id;});
+}
+async function connections(parent,updated){
+ const record=await api('/api/settings/connections'),document=record.document;
+ const section=el('section');section.append(el('h2','LLM connections'),hint('Stored in Pi’s shared models.json. Models from all connections appear in the chat selector.'));parent.append(section);
+ const picker=select(Object.keys(document.providers).map(id=>({value:id,label:document.providers[id].name||id})),Object.keys(document.providers)[0]);
+ const fields=el('div');section.append(picker);
+ actions(section,button('Add connection',()=>edit()),button('Edit connection',()=>edit(picker.value)));section.append(fields);
+ function edit(id){
+   fields.replaceChildren();const provider=structuredClone(document.providers[id]??{api:'openai-completions',models:[]});
+   const f=form(fields,async()=>{
+     const key=identifier.value.trim();if(!id&&Object.hasOwn(document.providers,key))throw Error('That connection ID already exists.');
+     provider.name=name.value.trim()||key;
+     if(url.value.trim())provider.baseUrl=url.value.trim();else delete provider.baseUrl;
+     if(protocol.value)provider.api=protocol.value;else delete provider.api;
+     if(token.value)provider.apiKey=token.value;else delete provider.apiKey;
+     const list=JSON.parse(models.value);if(!Array.isArray(list))throw Error('Models must be a JSON list.');provider.models=list;document.providers[key]=provider;
+     await persist();
+   });
+   const identifier=input('text',id??'');identifier.required=true;identifier.readOnly=!!id;identifier.placeholder='my-connection';
+   const name=input('text',provider.name??id??''),url=input('url',provider.baseUrl??'');url.placeholder='http://host:8080/v1';
+   const apis=[...new Set(['openai-completions','openai-responses','anthropic-messages','google-generative-ai','mistral-conversations',provider.api].filter(Boolean))];
+   const protocol=select([{value:'',label:'Pi provider default'},...apis],provider.api??''),token=input('password',provider.apiKey??'');token.autocomplete='off';
+   f.append(label('Connection ID',identifier),label('Display name',name),label('Base URL',url),label('API format',protocol),label('API key, environment variable name, or Pi key command',token),hint('Local servers can use a placeholder key such as local. Leave blank to use Pi’s existing authentication.'),label('Models',el('span')));
+   const models=editor(f,'json',JSON.stringify(provider.models??[],null,2));
+   f.append(hint('Each model needs an id. Optional fields include name, contextWindow, maxTokens, reasoning, and input (text/image). Other native Pi model settings are preserved.'));
+   actions(f,button('Add model',()=>{
+     const list=JSON.parse(models.value);if(!Array.isArray(list))throw Error('Models must be a JSON list.');
+     list.push({id:''});models.value=JSON.stringify(list,null,2);
+   }));
+   saveButton(f,'Save connection');
+   if(id)actions(f,button('Remove connection',async()=>{if(!confirm('Remove '+id+'?'))return;delete document.providers[id];await persist();}));
+ }
+ async function persist(){
+   const saved=await api('/api/settings/connections','PUT',{document,hash:record.hash});record.hash=saved.hash;
+   $('settings-message').textContent='Connections saved. Changes apply after current work finishes.';
+   fields.replaceChildren();picker.replaceChildren(...Object.keys(document.providers).map(id=>{const option=el('option',document.providers[id].name||id);option.value=id;return option;}));
+   try{state=await api('/api/settings');updated();}catch{$('settings-message').textContent='Connections saved. Clara is reloading; refresh to continue editing.';}
+ }
 }
 async function soul(parent){
  let document=await api('/api/settings/soul'),selected=-1,bodyEditor;

@@ -58,6 +58,21 @@ test('system Pi owns startup, native configuration precedence, extension reload 
   await peer.request('prompt', { message: '/clara-web-reload' });
   assert.equal((await peer.request('get_state')).sessionId, state.sessionId);
   assert.deepEqual(JSON.parse(await readFile(join(context.workspace, '.pi/settings.json'), 'utf8')), { ...settings, defaultModel: 'alternate', synthetic: { value: 'personal' } });
+  // Pi restores model selection for conversations; an empty session uses defaults.
+  await peer.request('switch_session',{sessionPath:path});
+  const settled=new Promise(resolve=>{peer.onEvent=event=>{if(event.type==='agent_settled')resolve();};});
+  await peer.request('prompt',{message:'Controlled conversation for model switching.'});
+  await settled;
+  assert.ok((await peer.invoke('session.entries',{path})).some(e=>e.type==='message'&&e.message.role==='user'));
+  const globalPath=join(context.agentDir,'settings.json'),before=await readFile(globalPath,'utf8');
+  await peer.request('set_model',{provider:'controlled',modelId:'base'});
+  assert.equal((await peer.request('get_state')).model.id,'base');
+  assert.equal(await readFile(globalPath,'utf8'),before,'Chat selection must not change global defaults');
+  assert.equal((await profiles.settings(user)).defaultModel,'alternate','Chat selection must not change profile defaults');
+  const sessionFile=(await peer.request('get_state')).sessionFile;
+  const reopened=new PiProcess({cwd:context.workspace,args:[...context.piArgs,'-e',web,'--session',sessionFile],env:{...process.env,PI_CODING_AGENT_DIR:context.agentDir}});
+  t.after(()=>reopened.close());
+  assert.equal((await reopened.request('get_state')).model.id,'base','Reopened chat keeps its saved selection');
 });
 
 test('regular accounts cannot load personal executable extensions or recover excluded shell tools on reload', { timeout: 20000 }, async t => {
