@@ -86,8 +86,9 @@ available.
 
 `pi-subconscious` coordinates chat-triggered private reflections and scheduled
 tasks. Clara hosts their coordinators on one shared background queue. Only one
-background job runs at a time, with frontend chats taking priority between Pi
-turns (one model response and its tools). Disabling the module stops
+background job runs at a time, and only while no frontend chat is active; chat
+prompts are never held back — the model backend queues concurrent inference.
+Disabling the module stops
 both scheduling and reflection coordinators, while preserving stored data.
 
 `subconscious.cwd` selects the private Pi execution profile. In this deployment,
