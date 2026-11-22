@@ -41,12 +41,14 @@ export async function createClara(input, dependencies = {}) {
   const profiles = new Profiles(config), contexts = new Map();
   const subconsciousClients = new Map();
   const subconsciousServices = new Map();
+  // Foreground chats no longer register in this gate: web submits go straight
+  // to Pi and the backend queues concurrent inference. The gate still
+  // serializes subconscious turns and scheduled tasks among themselves.
   const background = new Gate();
   let startingSubconscious = Promise.resolve();
   let tasks;
   try { tasks = await createTasks(config, accounts, profiles, background); }
   catch (error) { console.error(`Scheduled tasks could not start: ${error.message}. Frontend chats remain available.`); }
-  if (subconsciousEnabled(config)) config.foreground = background;
   let app;
   const identity = request => accounts.authenticate(cookieToken(request));
   async function requireIdentity(request) {
