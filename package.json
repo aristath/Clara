@@ -21,10 +21,10 @@
     "pi-scratchpad": "file:packages/pi-scratchpad",
     "codemirror": "6.0.2",
     "qrcode": "1.5.4",
-    "yaml": "2.9.0"
+    "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@types/node": "25.6.0",
+    "@types/node": "26.6.6",
     "esbuild": "0.28.1",
     "playwright-core": "1.60.0",
     "typescript": "6.0.3",
