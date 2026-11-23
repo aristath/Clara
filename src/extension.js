@@ -24,6 +24,11 @@ export function restrictedTools(workspace, documentation = []) {
 export default function claraTools(pi) {
   pi.registerFlag('clara-profile', { description: 'Administrator-managed Clara account capabilities', type: 'string' });
   let config, files, permissions, allowed;
+  // A tool is usable when the per-chat policy allows it and, for regular accounts, it is within the
+  // administrator's optional per-account allowlist (when one is set) or is an MCP tool. With no
+  // allowlist, a regular account simply keeps every tool its own package selection loads — there is
+  // no hardcoded inventory of package tool names to maintain.
+  const permitted = name => toolAllowed(permissions, name) && (config.admin || !allowed || allowed.has(name) || name.startsWith('mcp__'));
   pi.on('session_start', async () => {
     const path = pi.getFlag('clara-profile');
     if (!path) return;
@@ -42,20 +47,14 @@ export default function claraTools(pi) {
       if (resolve(memory.store) !== sharedMemory) await files.path(memory.store, true);
       for (const path of Object.values(memory.roots ?? {})) await files.path(path, true);
     }
-    allowed = new Set(config.allowedTools ?? ['read', 'write', 'edit', 'ls', 'tool_search', 'get_soul_catalogue', 'load_soul', 'presence_read', 'presence_write',
-      'show_image', 'generate_image', 'edit_image', 'image_catalog', 'image_job', 'image_history', 'image_repeat', 'generate_video', 'video_job', 'video_history', 'video_repeat',
-      'type_configuration', 'prepare_memory', 'search_memory', 'read_memory', 'recall_memory', 'explore_memory', 'memory_timeline', 'compose_story',
-      'save_memory', 'save_entity', 'save_topic', 'save_story', 'delete_memory', 'list_files', 'read_file', 'upload_file', 'attach_file', 'replace_file', 'remove_file', 'file_status', 'organize_memory', 'import_memories', 'memory_maintenance',
-      'add_scratchpad_note', 'remove_scratchpad_note', 'subconscious_reflect']);
-    pi.setActiveTools(pi.getActiveTools().filter(name => toolAllowed(permissions, name) && (allowed.has(name) || name.startsWith('mcp__'))));
+    allowed = config.allowedTools?.length ? new Set(config.allowedTools) : null;
+    pi.setActiveTools(pi.getActiveTools().filter(permitted));
   });
-  pi.on('before_agent_start', () => { if (config) pi.setActiveTools(pi.getActiveTools().filter(name => toolAllowed(permissions, name) && (config.admin || allowed?.has(name) || name.startsWith('mcp__')))); });
+  pi.on('before_agent_start', () => { if (config) pi.setActiveTools(pi.getActiveTools().filter(permitted)); });
   pi.on('tool_call', async event => {
     if (!config) return;
-    if (!toolAllowed(permissions, event.toolName)) return { block: true, reason: 'This tool is disabled for this account.' };
-    if (config.admin) return;
-    if (!allowed?.has(event.toolName) && !event.toolName.startsWith('mcp__')) return { block: true, reason: 'This tool is not permitted for your account.' };
-    if (event.toolName === 'upload_file') event.input.path = await files.path(event.input.path);
+    if (!permitted(event.toolName)) return { block: true, reason: config.admin ? 'This tool is disabled for this account.' : 'This tool is not permitted for your account.' };
+    if (!config.admin && event.toolName === 'upload_file') event.input.path = await files.path(event.input.path);
   });
   pi.on('user_bash', () => config && !config.admin ? { result: { output: 'Shell access is disabled for this account.', exitCode: 1, cancelled: false, truncated: false } } : undefined);
 }

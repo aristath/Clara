@@ -23,6 +23,13 @@ export const modulePaths = Object.fromEntries(Object.entries(moduleDefinitions).
   [key, fileURLToPath(new URL('../' + path, import.meta.url))]));
 export const subconsciousPackage = modulePaths.subconscious;
 export const subconsciousEnabled = config => config.modules?.subconscious?.enabled === true;
+// Administrator-controlled policy: the tools a private inference session may use. One global
+// value, applied to every profile through Pi's settings merge (private-runtime reads the merged
+// subconscious.allowedTools). Presence count and auto-recall intentionally have no Clara seed:
+// pi-presence and pi-songya supply their own defaults, and the administrator overrides globally.
+export const SUBCONSCIOUS_DEFAULT_TOOLS = ['read', 'ls', 'find', 'grep', 'type_configuration', 'prepare_memory',
+  'search_memory', 'read_memory', 'memory_timeline', 'compose_story',
+  'save_memory', 'save_entity', 'save_topic', 'save_story', 'presence_read', 'presence_write'];
 const source = item => (typeof item === 'string' ? item : item?.source)?.replace(/\/+$/, '');
 const names = new Map(Object.entries(modulePaths).map(([key, path]) => [path.split('/').at(-1), key]));
 const bundledSource = item => modulePaths[names.get(source(item))] ?? source(item);
@@ -61,7 +68,7 @@ export async function configureModules(config) {
   const path = join(directory, 'settings.json');
   const settings = JSON.parse(await readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return '{}'; throw error; }));
   const packages = modulePackages(settings.packages ?? [], config);
-  const subconscious = { ...settings.subconscious, autoStart: false };
-  if (JSON.stringify(packages) !== JSON.stringify(settings.packages) || settings.subconscious?.autoStart !== false)
-    await publishJSON(path, { ...settings, packages, subconscious });
+  const subconscious = { ...settings.subconscious, allowedTools: settings.subconscious?.allowedTools ?? SUBCONSCIOUS_DEFAULT_TOOLS, autoStart: false };
+  const next = { ...settings, packages, subconscious };
+  if (JSON.stringify(next) !== JSON.stringify(settings)) await publishJSON(path, next);
 }

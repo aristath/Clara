@@ -36,15 +36,15 @@ export class Profiles {
       const settingsPath = join(workspace, '.pi/settings.json');
       let settings = await this.json(await guard.path(settingsPath, true));
       if (!settings) {
+        // Isolation keys only. Administrator-controlled values (presence context count,
+        // automatic recall, private tool set) live once in the shared Pi settings and reach this
+        // profile through Pi's normal merge — pinning them here would shadow the global value.
         settings = {
           sessionDir: join(workspace, 'sessions'), modularSoul: { defaultSoul: 'default', souls: { default: join(workspace, 'SOUL.md') } },
-          presence: { directory: join(workspace, 'presence'), root: workspace, user: user.id, defaultUser: user.id, agentUser: 'clara', contextMessages: 5 },
-          songya: [{ store: join(workspace, 'songya'), user: user.id, recallEnabled: true, roots: {} },
-            { store: join(this.root, 'users', 'clara', 'songya'), user: 'clara', recallEnabled: true, roots: {} }],
-          subconscious: { dataDir: join(workspace, 'subconscious'), initiallyPaused: true,
-            allowedTools: ['read', 'ls', 'find', 'grep', 'type_configuration', 'prepare_memory',
-              'search_memory', 'read_memory', 'memory_timeline', 'compose_story',
-              'save_memory', 'save_entity', 'save_topic', 'save_story', 'presence_read', 'presence_write'] },
+          presence: { directory: join(workspace, 'presence'), root: workspace, user: user.id, defaultUser: user.id, agentUser: 'clara' },
+          songya: [{ store: join(workspace, 'songya'), user: user.id, roots: {} },
+            { store: join(this.root, 'users', 'clara', 'songya'), user: 'clara', roots: {} }],
+          subconscious: { dataDir: join(workspace, 'subconscious'), initiallyPaused: true },
         };
         if (this.config.todoApp) {
           const source = await this.json(expand(this.config.todoApp.configPath));
@@ -53,6 +53,9 @@ export class Profiles {
           settings.todos = { revision, listen, timeZone, maxRequestBytes, maxResponseBytes, pageSize,
             token: randomBytes(32).toString('hex'), storeDirectory: join(workspace, 'todos') };
         }
+        await publishJSON(settingsPath, settings);
+      } else if (this.stripAdminTuning(settings)) {
+        // Existing profile carried administrator-controlled values; drop them so the shared global applies.
         await publishJSON(settingsPath, settings);
       }
       if (this.config.todoApp && settings.todos?.token) {
@@ -75,11 +78,21 @@ export class Profiles {
       return { workspace, trusted, guard, settings };
     });
   }
+  // Remove administrator-controlled values that were once pinned per profile. They now live once in
+  // the shared Pi settings and reach the profile through Pi's merge, so a per-profile copy would only
+  // shadow the global decision. Returns true when the document changed.
+  stripAdminTuning(settings) {
+    let changed = false;
+    if (settings.presence && 'contextMessages' in settings.presence) { delete settings.presence.contextMessages; changed = true; }
+    if (Array.isArray(settings.songya)) for (const entry of settings.songya) if (entry && 'recallEnabled' in entry) { delete entry.recallEnabled; changed = true; }
+    if (settings.subconscious && 'allowedTools' in settings.subconscious) { delete settings.subconscious.allowedTools; changed = true; }
+    return changed;
+  }
   async soulLocation(user, _settings, files = new Files(this.folder(user.id))) {
     return files.path('SOUL.md', true);
   }
   async context(user) {
-    const { workspace, trusted, guard, settings } = await this.initialize(user);
+    const { workspace, trusted, guard } = await this.initialize(user);
     // This is administrator-owned configuration, never read from user files.
     const overrides = this.config.users?.[user.id] ?? {};
     const sessionRoot = join(workspace, 'sessions');
@@ -93,12 +106,15 @@ export class Profiles {
     await publishJSON(join(trusted, 'profile.json'), profile);
     const piArgs = ['--approve', '--session-dir', sessionRoot, '-e', fileURLToPath(new URL('./extension.js', import.meta.url)), '--clara-profile', join(trusted, 'profile.json')];
     if (!user.admin) {
+      // CLI flags (not settings) enforce the sandbox: no user-authored extensions or context files,
+      // and no shell/search tools — a profile cannot re-enable these by editing its own settings.
       piArgs.push('--no-extensions', '--no-context-files', '--exclude-tools', 'bash,powershell,find,grep,codemode');
       for (const source of modulePackages(this.config.regularPackages ?? [], { ...this.config, admin: false })) {
         const path = typeof source === 'string' ? source : source.source;
-        const manifest = await this.json(join(path, 'package.json'));
-        if (!manifest) throw problem(503, 'Regular-account packages must reference administrator-managed package checkouts.');
-        for (const entry of manifest?.pi?.extensions ?? []) piArgs.push('-e', join(path, entry));
+        if (!path || /:(\/|$)/.test(path) || path.startsWith('npm:') || path.startsWith('git:') || /^https?:/.test(path))
+          throw problem(503, 'Regular-account packages must reference administrator-managed package checkouts.');
+        // Whole-package discovery: Pi loads this checkout's extensions, skills, prompts and themes.
+        piArgs.push('-e', path);
       }
       piArgs.push('-e', 'builtin:mcp');
     }
