@@ -15,9 +15,11 @@ shadow the shared *global* settings because Pi's precedence is project > agent.
 
 #1–#4 were all changed and validated against the installed Pi source and the test suites
 (pi-subconscious 38/38, Clara host 33/33 incl. the real-Pi security/reflection/session
-tests, and the clara-chat transport tests). #5/#6 (perf pool, no-op flag trim) were
-left as-is: `bash` must stay excluded for regular accounts and the other
-`--exclude-tools` names are harmless.
+tests, and the clara-chat transport tests). #6 was addressed: the `--exclude-tools` list is
+kept (it is a self-elevation guard, not a no-op) with a clearer comment, `clara.sendMode`
+now reads from Clara's own config first (falling back to the shared-Pi location), and the
+`Files`/`within` logic was confirmed to already live in one implementation. #5 was measured
+(~430 ms per call, ~186 MB per held peer) and left as spawn-per-call; see that section.
 
 - **#1** Per-user `.pi/settings.json` now carries only isolation/structural keys. New
   profiles stop writing `presence.contextMessages`, `songya[].recallEnabled` and
@@ -187,28 +189,41 @@ The web-specific state/event handling stays in `Chat`; the wire protocol doesn't
 `rpc-extension`) instead of re-parsing session JSONL is the *correct* ownership model.
 The cost is a process spawn + model-registry load per call.
 
-**Recommendation.** Keep the native approach; consider a small pool of warm
-`piRequest` peers, or always route through a live worker when available. Don't "fix"
-this by reading session files directly — that would be the anti-native move.
+**Measured.** One real `piRequest` (empty registry) is ~320–340 ms end-to-end (a cold first run is ~430 ms), almost all of
+it process startup, and a held-open peer sits at ~186 MB RSS. Metadata calls are sparse
+(per page load / per task view) and several callers use different workspaces/agent dirs,
+so a warm pool would hold ~186 MB per active config across long idle periods to save
+~300 ms on occasional calls.
+
+**Decision (this session).** Kept as spawn-per-call. The warm pool was measured and judged
+not worth ~183 MB of resident memory per held peer to save ~300 ms on sparse, user-initiated
+calls; the web `hub.requestPi` already reuses a live worker when one exists. Left as an opt-in
+if a deployment has spare RAM. Don't "fix" it by reading session files directly — that would
+be the anti-native move.
 
 ---
 
 ## 6. Minor cleanups (LOW)
 
-- **No-op `--exclude-tools` entries.** `src/profiles.js:96` excludes
-  `bash,powershell,find,grep,codemode`, but Pi's default tools are only
-  `read,bash,edit,write`. `find`/`grep`/`powershell`/`codemode` aren't enabled by
-  default, so only `bash` is actually removed. Trim the list to what's real (or rely on
-  `defaultTools` per user, see #3).
+- **`--exclude-tools` list — kept (the “trim” idea was wrong).** Pi's default tools are
+  `read,bash,edit,write`, so `find`/`grep`/`powershell`/`codemode` aren't *default*-active —
+  but they are real Pi tools a profile could add via its own `defaultTools`. The CLI
+  exclusion sits *above* settings, so it is what stops a regular account from re-enabling
+  command or code-execution tools by editing its own settings (the security test proves the
+  CLI exclude beats a profile's `defaultTools: ['bash', …]`). **Action:** kept the full
+  list and expanded the code comment to say why each name is excluded.
 - **`clara` settings namespace.** `settings.claraAudio`, `clara.sendMode`,
   `clara.toolPermissions` live inside Pi's `settings.json`. `toolPermissions` is
   genuinely Clara's (per-account, per-chat allow/deny — no native equivalent, keep).
-  `clara.sendMode` is Clara app config and could move to Clara's own `config.json`.
+  `clara.sendMode` is Clara app config. **Action:** it now reads from Clara's own
+  `config.json` first (`config.sendMode`), falling back to the old shared-Pi-settings
+  location so existing setups keep working.
 - **`Files` guard.** `restrictedTools()` re-registering `read/write/edit/ls` with
   `Files`-backed `operations` is a *documented, legitimate* override — Pi has no
   per-process filesystem sandbox (only Docker/OpenShell containerization), so this is
-  required, not redundant. Keep it; just note the `Files`/`within` path logic is shared
-  between `profiles.js` and `extension.js` and should stay one implementation.
+  required, not redundant. **Action:** kept as-is; the `within`/`Files` primitives already
+  live in one place (`src/files.js`) and both `profiles.js` and `extension.js` import from
+  it, so there is no path logic to deduplicate.
 
 ---
 

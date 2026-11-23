@@ -106,8 +106,10 @@ export class Profiles {
     await publishJSON(join(trusted, 'profile.json'), profile);
     const piArgs = ['--approve', '--session-dir', sessionRoot, '-e', fileURLToPath(new URL('./extension.js', import.meta.url)), '--clara-profile', join(trusted, 'profile.json')];
     if (!user.admin) {
-      // CLI flags (not settings) enforce the sandbox: no user-authored extensions or context files,
-      // and no shell/search tools — a profile cannot re-enable these by editing its own settings.
+      // CLI flags (not settings) enforce the sandbox: no user-authored extensions or context
+      // files, and no command or code-execution tools. These exclusions sit above a profile's own
+      // settings, so editing defaultTools cannot re-enable them: bash/powershell run commands,
+      // find/grep run external search binaries, and codemode executes scripts.
       piArgs.push('--no-extensions', '--no-context-files', '--exclude-tools', 'bash,powershell,find,grep,codemode');
       for (const source of modulePackages(this.config.regularPackages ?? [], { ...this.config, admin: false })) {
         const path = typeof source === 'string' ? source : source.source;
@@ -173,7 +175,7 @@ export class Profiles {
     };
     return {
       ...this.config, modules, contextKey: `${user.id}:${user.admin ? 'admin' : 'user'}`, workspace,
-      sendMode: this.config.piDefaultsDir ? (await this.json(join(expand(this.config.piDefaultsDir),'settings.json'),{})).clara?.sendMode ?? 'followUp' : 'followUp',
+      sendMode: this.config.sendMode ?? (this.config.piDefaultsDir ? (await this.json(join(expand(this.config.piDefaultsDir),'settings.json'),{})).clara?.sendMode : undefined) ?? 'followUp',
       agentDir, piArgs, sessionRoot, sessionRoots, stateFile, uploadDir: join(workspace, 'uploads'),
       lockWorkspace: true, validateSessionPath, validateFile,
       innerLife: { ...this.config.innerLife, ...overrides.innerLife, presencePackage: modulePaths.presence, subconsciousPackage, subconsciousConfig },
