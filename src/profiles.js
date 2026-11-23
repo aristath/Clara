@@ -152,7 +152,9 @@ export class Profiles {
       const imageWorkbench = {
         ...value.imageWorkbench, baseUrl: service.baseUrl, token: credentials.secret, outputDir: configuredOutput,
         ...(!user.admin ? { allowedRoot: workspace } : {}),
-        publicBaseUrl: (this.config.publicUrl ?? '') + '/services/images',
+        // Origin-relative so generated media loads same-origin from whichever host the
+        // UI is on (public or LAN); an absolute publicUrl pinned here 403s cross-site.
+        publicBaseUrl: '/services/images',
       };
       if (JSON.stringify(value.imageWorkbench) !== JSON.stringify(imageWorkbench)) await publishJSON(path, { ...value, imageWorkbench });
     }
