@@ -68,7 +68,7 @@ export async function configureModules(config) {
   const path = join(directory, 'settings.json');
   const settings = JSON.parse(await readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return '{}'; throw error; }));
   const packages = modulePackages(settings.packages ?? [], config);
-  const subconscious = { ...settings.subconscious, allowedTools: settings.subconscious?.allowedTools ?? SUBCONSCIOUS_DEFAULT_TOOLS, autoStart: false };
+  const subconscious = { ...settings.subconscious, allowedTools: settings.subconscious?.allowedTools ?? SUBCONSCIOUS_DEFAULT_TOOLS };
   const next = { ...settings, packages, subconscious };
   if (JSON.stringify(next) !== JSON.stringify(settings)) await publishJSON(path, next);
 }

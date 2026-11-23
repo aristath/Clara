@@ -6,10 +6,14 @@ import { randomBytes } from 'node:crypto';
 import { problem, userID } from './accounts.js';
 import { publishJSON, serial } from './storage.js';
 import { Files, within } from './files.js';
-import { sharedDirectory } from './preferences.js';
+import { sharedDirectory, sharedSettingsPath } from './preferences.js';
 import { subconsciousPackage, modulePaths, modulePackages } from './modules.js';
 
-export const expand = path => resolve(path === '~' ? homedir() : path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
+export const expand = path => {
+  if (path === '~') return resolve(homedir());
+  if (path.startsWith('~/')) return resolve(join(homedir(), path.slice(2)));
+  return resolve(path);
+};
 export class Profiles {
   prepare = serial();
   constructor(config) { this.config = config; this.root = expand(config.dataRoot ?? '~/.clara'); }
@@ -62,8 +66,8 @@ export class Profiles {
         const path = join(workspace, '.pi/mcp.json');
         const document = await this.json(path, { mcpServers: {} });
         const existing = document.mcpServers?.todos;
-        const todos = { exposure: 'direct', ...existing, url: this.config.todoApp.baseUrl.replace(/\/+$/, '') + '/mcp',
-          headers: { ...existing?.headers, Authorization: 'Bearer ' + settings.todos.token } };
+        const todos = { exposure: 'direct', ...existing, url: `${this.config.todoApp.baseUrl.replace(/\/+$/, '')}/mcp`,
+          headers: { ...existing?.headers, Authorization: `Bearer ${settings.todos.token}` } };
         if (JSON.stringify(document.mcpServers?.todos) !== JSON.stringify(todos)) await publishJSON(path, { ...document, mcpServers: { ...document.mcpServers, todos } });
       }
       const soulPath = await this.soulLocation(user, settings, guard);
@@ -131,13 +135,13 @@ export class Profiles {
           value.imageWorkbench = { ...value.imageWorkbench, token: randomBytes(32).toString('base64url') };
           await publishJSON(path, value);
         }
-        return { id: 'clara_' + user.id, secret: value.imageWorkbench.token };
+        return { id: `clara_${user.id}`, secret: value.imageWorkbench.token };
       });
       let configuredOutput = mediaDir;
       try {
-        const response = await fetch(service.baseUrl.replace(/\/+$/, '') + '/api/tokens', {
-          method: 'POST', headers: { Authorization: 'Bearer ' + service.adminToken, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...credentials, name: 'Clara ' + user.id, role: 'operator', owner: user.id, outputDir: mediaDir }),
+        const response = await fetch(`${service.baseUrl.replace(/\/+$/, '')}/api/tokens`, {
+          method: 'POST', headers: { Authorization: `Bearer ${service.adminToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...credentials, name: `Clara ${user.id}`, role: 'operator', owner: user.id, outputDir: mediaDir }),
           signal: AbortSignal.timeout(2000), redirect: 'error',
         });
         if (!response.ok) throw problem(503, 'Image Workbench could not configure this account. Its existing files and credentials are preserved.');
@@ -151,7 +155,7 @@ export class Profiles {
       const value = await this.json(path);
       const imageWorkbench = {
         ...value.imageWorkbench, baseUrl: service.baseUrl, token: credentials.secret, outputDir: configuredOutput,
-        ...(!user.admin ? { allowedRoot: workspace } : {}),
+        ...(user.admin ? {} : { allowedRoot: workspace }),
         // Origin-relative so generated media loads same-origin from whichever host the
         // UI is on (public or LAN); an absolute publicUrl pinned here 403s cross-site.
         publicBaseUrl: '/services/images',
@@ -177,8 +181,8 @@ export class Profiles {
     };
     return {
       ...this.config, modules, contextKey: `${user.id}:${user.admin ? 'admin' : 'user'}`, workspace,
-      sendMode: this.config.sendMode ?? (this.config.piDefaultsDir ? (await this.json(join(expand(this.config.piDefaultsDir),'settings.json'),{})).clara?.sendMode : undefined) ?? 'followUp',
-      agentDir, piArgs, sessionRoot, sessionRoots, stateFile, uploadDir: join(workspace, 'uploads'),
+      sendMode: (await this.json(sharedSettingsPath(this.config), {})).clara?.sendMode ?? 'followUp',
+      agentDir, piArgs, sessionRoot, sessionRoots, stateFile, uploadDir: join(workspace, 'uploads'), subconsciousConfig,
       lockWorkspace: true, validateSessionPath, validateFile,
       innerLife: { ...this.config.innerLife, ...overrides.innerLife, presencePackage: modulePaths.presence, subconsciousPackage, subconsciousConfig },
       user, files: guard, integrationWarning,
@@ -188,7 +192,7 @@ export class Profiles {
     const { guard } = await this.initialize(user);
     if (input !== undefined) {
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw problem(400, 'Pi settings must be a JSON object.');
-      await guard.write('.pi/settings.json', JSON.stringify({ ...input, sessionDir: join(this.folder(user.id), 'sessions') }, null, 2) + '\n');
+      await guard.write('.pi/settings.json', `${JSON.stringify({ ...input, sessionDir: join(this.folder(user.id), 'sessions') }, null, 2)}\n`);
     }
     return JSON.parse((await guard.read('.pi/settings.json')).toString());
   }

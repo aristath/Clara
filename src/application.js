@@ -39,11 +39,11 @@ export async function createClara(input, dependencies = {}) {
   const accounts = new Accounts(config.dataRoot, dependencies.auth);
   await accounts.initialize();
   const profiles = new Profiles(config), contexts = new Map();
-  const subconsciousClients = new Map();
   const subconsciousServices = new Map();
-  // Foreground chats no longer register in this gate: web submits go straight
-  // to Pi and the backend queues concurrent inference. The gate still
-  // serializes subconscious turns and scheduled tasks among themselves.
+  // One shared background queue serializes subconscious turns and scheduled
+  // tasks among themselves. Foreground busy claims arrive event-driven from the
+  // pi-subconscious extension inside each Pi worker (web and SSH alike); chat
+  // prompts are never held back — the model backend queues concurrent inference.
   const background = new Gate();
   let startingSubconscious = Promise.resolve();
   let tasks;
@@ -61,11 +61,7 @@ export async function createClara(input, dependencies = {}) {
     if (!contexts.has(key)) {
       const pending = profiles.context(user).then(async context => {
         try {
-          let client = subconsciousClients.get(user.id);
-          if (!client) {
-            client = subconsciousClient(context);
-            subconsciousClients.set(user.id, client);
-          }
+          const client = subconsciousClient(context);
           if (subconsciousEnabled(config)) {
             if (!subconsciousServices.has(user.id)) {
               try {
@@ -100,8 +96,7 @@ export async function createClara(input, dependencies = {}) {
       try {
         const hubs=[...app.contexts.values()].map(c=>c.hub);
         const busy=()=>hubs.some(h=>[...h.workers].some(c=>c.state.busy||c.state.compacting||c.booting||c.starting||c.submissions.size||Object.values(c.state.queue??{}).some(q=>q?.length)||Object.values(c.state.dialogs??{}).some(d=>!d.answer)));
-        let privateBusy=false;
-        for(const client of subconsciousClients.values())try{const status=await client.call('status');if(status.active||status.conversations?.some(row=>row.inProgress))privateBusy=true;}catch(e){if(!['ENOENT','ECONNREFUSED'].includes(e.code))throw e;}
+        const privateBusy=[...subconsciousServices.values()].some(service=>service.coordinator.gate.active||service.coordinator.store.list().some(row=>row.inProgress));
         if(busy()||privateBusy||tasks?.running){reloadTimer=setTimeout(apply,500);return;}
         if(input.onReload)for(const hub of hubs){hub.closing=true;for(const chat of hub.workers)chat.closing=true;}
         await input.onReload?.();settings.pending=false;

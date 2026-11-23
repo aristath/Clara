@@ -1,5 +1,5 @@
-import { readFile, readdir, unlink, access } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile, unlink, access } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { piRequest } from './pi.js';
 import { parseSoul } from '../packages/pi-modular-soul/src/document.js';
@@ -26,7 +26,7 @@ export class Settings {
     const user = (await this.users()).find(user => user.admin && !user.disabled);
     if (!user) return { models: [], defaults: { compaction: {}, retry: {} } };
     const { workspace } = await this.profiles.initialize(user);
-    return (this.config.requestPi ?? piRequest)({ workspace, agentDir: sharedDirectory(this.config), piCommand: this.config.piCommand }, 'settings');
+    return (this.config.requestPi ?? piRequest)({ workspace, agentDir: sharedDirectory(this.config) }, 'settings');
   }
   async models(){ return (await this.modelData()).models; }
   async connections(user,input){
@@ -80,7 +80,7 @@ export class Settings {
         const {guard,settings}=await this.profiles.initialize(user);
         const personal={...settings,...input.personal,imageWorkbench:{...settings.imageWorkbench,...input.personal.imageWorkbench}};
         if(personal.defaultThinkingLevel===null)delete personal.defaultThinkingLevel;
-        await guard.write('.pi/settings.json',JSON.stringify(personal,null,2)+'\n');
+        await guard.write('.pi/settings.json',`${JSON.stringify(personal,null,2)}\n`);
       }
       if(input.shared!==undefined){
         const value=input.shared;
@@ -148,7 +148,7 @@ export class Settings {
     if(!enabled)throw problem(409,'Audio integration is disabled.');
     const output=url.pathname.match(/^\/api\/audio\/output\/([a-zA-Z0-9_-]+)$/);
     if(output&&['GET','HEAD'].includes(req.method)){
-      const upstream=await fetch(config.baseUrl.replace(/\/+$/,'')+'/api/jobs/'+output[1]+'/output',{method:req.method,headers:{Authorization:'Bearer '+config.token,...(req.headers.range?{Range:req.headers.range}:{})},redirect:'error',signal:AbortSignal.timeout(30000)});
+      const upstream=await fetch(`${config.baseUrl.replace(/\/+$/,'')}/api/jobs/${output[1]}/output`,{method:req.method,headers:{Authorization:`Bearer ${config.token}`,...(req.headers.range?{Range:req.headers.range}:{})},redirect:'error',signal:AbortSignal.timeout(30000)});
       for(const key of ['content-type','content-length','content-range','accept-ranges'])if(upstream.headers.has(key))res.setHeader(key,upstream.headers.get(key));
       res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");res.writeHead(upstream.status);
       if(req.method==='HEAD'||!upstream.body)res.end();else await pipeline(Readable.fromWeb(upstream.body),res);return true;
@@ -180,12 +180,12 @@ export class Settings {
           });
         }
         if(accepted){
-          const events=await audioRequest(config,'events?'+new URLSearchParams({consumer:input.clientId,target:chat.state.session.sessionId}));
+          const events=await audioRequest(config,`events?${new URLSearchParams({consumer:input.clientId,target:chat.state.session.sessionId})}`);
           for(const event of events.events??[]){
             if(event.type!=='transcript'||!event.data?.text)continue;
-            const id='audio-'+event.id;
-            const receipt=await chat.submit({id,sessionId:chat.state.session.sessionId,message:'[Spoken message transcribed from audio. Recognition may contain errors.]\n\n'+event.data.text},context.uploads);
-            if(receipt.status==='accepted')await audioRequest(config,'events/'+encodeURIComponent(event.id)+'/ack','POST',{consumer:input.clientId});
+            const id=`audio-${event.id}`;
+            const receipt=await chat.submit({id,sessionId:chat.state.session.sessionId,message:`[Spoken message transcribed from audio. Recognition may contain errors.]\n\n${event.data.text}`},context.uploads);
+            if(receipt.status==='accepted')await audioRequest(config,`events/${encodeURIComponent(event.id)}/ack`,'POST',{consumer:input.clientId});
           }
         }
       }
@@ -200,10 +200,10 @@ export class Settings {
     admin(user);const target=await this.owner(owner),{guard}=await this.profiles.initialize(target);
     if(!name){
       const names=(await guard.list('tasks')).filter(n=>/^[\w.-]+\.(js|ts)$/.test(n));
-      return {items:await Promise.all(names.map(async name=>{const source=(await guard.read('tasks/'+name)).toString();try{return {name,source,...taskHeader(source)};}catch(e){return {name,source,error:e.message};}}))};
+      return {items:await Promise.all(names.map(async name=>{const source=(await guard.read(`tasks/${name}`)).toString();try{return {name,source,...taskHeader(source)};}catch(e){return {name,source,error:e.message};}}))};
     }
     if(!/^[\w-][\w.-]*\.(js|ts)$/.test(name))throw problem(400,'Use a JS or TS filename without folders.');
-    const path='tasks/'+name;
+    const path=`tasks/${name}`;
     if(method==='DELETE'){await unlink(await guard.path(path));return {deleted:true};}
     if(typeof input?.source!=='string')throw problem(400,'Task source must be text.');
     taskHeader(input.source);await guard.write(path,input.source);return {saved:true};
@@ -214,12 +214,12 @@ export class Settings {
     const roots=[{id:'defaults',label:'Shared Pi',path:sharedDirectory(this.config)}];
     for(const user of await this.users()){
       const path=join(this.profiles.folder(user.id),'.pi');
-      files.push({id:'user:'+user.id,label:user.id+' · Pi settings',path:join(path,'settings.json')});
+      files.push({id:`user:${user.id}`,label:`${user.id} · Pi settings`,path:join(path,'settings.json')});
       roots.push({id:user.id,label:user.id,path});
     }
     const privateProfile = join(this.config.dataRoot, 'users/clara/.pi');
     try { await access(join(privateProfile, 'settings.json')); files.push({id:'subconscious-profile',label:'Subconscious · Pi settings',path:join(privateProfile, 'settings.json')}); roots.push({id:'subconscious',label:'Subconscious',path:privateProfile}); } catch(error) { if(error.code!=='ENOENT')throw error; }
-    for(const root of roots)for(const file of native){const path=join(root.path,file);try{await access(path);files.push({id:root.id+':'+file,label:root.label+' · '+file,path});}catch(e){if(e.code!=='ENOENT')throw e;}}
+    for(const root of roots)for(const file of native){const path=join(root.path,file);try{await access(path);files.push({id:`${root.id}:${file}`,label:`${root.label} · ${file}`,path});}catch(e){if(e.code!=='ENOENT')throw e;}}
     return files;
   }
   async advanced(user,id,input){

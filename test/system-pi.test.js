@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { PiProcess, piRequest } from '../packages/pi-subconscious/src/rpc.js';
+import { PiProcess } from '../packages/pi-subconscious/src/rpc.js';
+import { piRequest } from '../packages/pi-subconscious/src/native.js';
 import { Profiles } from '../src/profiles.js';
 import { runTask } from '../packages/pi-subconscious/src/task-runner.js';
-import { Gate } from '../packages/pi-subconscious/src/gate.js';
 import { loadConfig } from '../packages/pi-subconscious/src/config.js';
 import { startService } from '../packages/pi-subconscious/src/service.js';
 
@@ -63,7 +63,7 @@ test('system Pi owns startup, native configuration precedence, extension reload 
   const settled=new Promise(resolve=>{peer.onEvent=event=>{if(event.type==='agent_settled')resolve();};});
   await peer.request('prompt',{message:'Controlled conversation for model switching.'});
   await settled;
-  assert.ok((await peer.invoke('session.entries',{path})).some(e=>e.type==='message'&&e.message.role==='user'));
+  assert.ok((await piRequest(context, 'session.entries', { path })).some(e=>e.type==='message'&&e.message.role==='user'));
   const globalPath=join(context.agentDir,'settings.json'),before=await readFile(globalPath,'utf8');
   await peer.request('set_model',{provider:'controlled',modelId:'base'});
   assert.equal((await peer.request('get_state')).model.id,'base');
@@ -105,9 +105,12 @@ test('each profile provisions its own native TODO connection without replacing o
 test('scheduled inference uses the private execution profile, retains source ownership and continues its own session', { timeout: 30000 }, async t => {
   const { profiles, user, context, clara, calls } = await fixture(t);
   const path = join(context.workspace, 'tasks/example.js'); await writeFile(path, "export default ({cwd}) => 'Read the originating log at '+cwd+'/DAILY_LOG.md';");
-  const task = { folder: context.workspace, path, name: 'example.js', mode: 'inference', user }, gate = new Gate();
+  const task = { folder: context.workspace, path, name: 'example.js', mode: 'inference', user };
+  // Task turns are admitted by the owner's coordinator, exactly as in production.
+  const service = await startService(loadConfig(join(context.workspace, '.pi/settings.json'), { agentDir: context.agentDir }), { schedule: false });
+  t.after(() => service.close());
   let saved, initialized = 0;
-  const control = () => ({ gate, sessionFile: saved, saveSession: file => { saved = file; }, release: () => initialized++ });
+  const control = () => ({ sessionFile: saved, saveSession: file => { saved = file; }, release: () => initialized++ });
   await runTask(task, { ...context, executionCwd: clara }, control()); const original = saved;
   assert.equal(calls[0].model,'base','An omitted task model uses the execution profile default');
   task.model='controlled/alternate';

@@ -61,7 +61,7 @@ test('the app hosts reflections and scheduled tasks on the same foreground gate'
   const owner = await accounts.create({ id: 'owner', password: 'controlled password' });
   const context = await new Profiles(config).context(owner.user), client = subconsciousClient(context);
   const previous = await startService(client.config, { schedule: false });
-  await previous.coordinator.gate.foreground('ssh-chat', { pid: process.pid });
+  previous.coordinator.gate.update('ssh-chat', { pid: process.pid, busy: true });
   const before = JSON.parse(await readFile(join(client.config.dataDir, 'service.lock/owner.json'), 'utf8'));
   const app = await createClara(config);
   t.after(async () => { await app.close(); await previous.close(); await rm(root, { recursive: true, force: true }); });
@@ -74,7 +74,7 @@ test('the app hosts reflections and scheduled tasks on the same foreground gate'
   }
   const lock = JSON.parse(await readFile(join(client.config.dataDir, 'service.lock/owner.json'), 'utf8'));
   assert.equal(lock.pid, process.pid, 'the app started a separate coordinator process');
-  await app.tasks.gate.foreground('controlled-chat', { pid: process.pid });
+  app.tasks.gate.update('controlled-chat', { pid: process.pid, busy: true });
   const status = await client.call('status');
   assert.ok(status.clients.some(row => row.id === 'controlled-chat' && row.busy));
   assert.ok(status.clients.some(row => row.id === 'ssh-chat' && row.busy), 'ownership handoff lost an active SSH chat');
@@ -84,6 +84,6 @@ test('the app hosts reflections and scheduled tasks on the same foreground gate'
   assert.equal(app.tasks.state(context.workspace).value.requests[queued.id].name, 'manual.js');
   await assert.rejects(client.call('task.enqueue', { task: '../other/tasks/manual.js', key: 'bad-task-request' }), /filename/);
   const global = JSON.parse(await readFile(join(config.piDefaultsDir, 'settings.json'), 'utf8'));
-  assert.equal(global.subconscious.autoStart, false);
+  assert.ok(Array.isArray(global.subconscious.allowedTools), 'the shared private toolset is seeded once globally');
   app.tasks.gate.remove('controlled-chat'); app.tasks.gate.remove('ssh-chat');
 });

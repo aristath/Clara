@@ -19,7 +19,7 @@ export async function inspectTasks(profiles, user, scheduler, id, offset) {
     const path = await guard.path(`tasks/.sessions/${name}/${file}`);
     const entries = await (profiles.config.requestPi ?? piRequest)({ ...profiles.config, workspace, agentDir: profiles.config.piDefaultsDir }, 'session.entries', { path });
     const start = Math.max(0, Number(offset) || 0), end = start + 50;
-    return { conversation: { id: 'task/' + id, title: name, kind: 'task', status: 'Saved session', sessionFile: path },
+    return { conversation: { id: `task/${id}`, title: name, kind: 'task', status: 'Saved session', sessionFile: path },
       entries: entries.slice(start, end), total: entries.length, next: end < entries.length ? end : null };
   }
   let progress = { tasks: {} };
