@@ -19,7 +19,7 @@ func scope(t *testing.T) *j.Object {
 	library := filepath.Join(root, "library")
 	mustTest(t, os.MkdirAll(filepath.Join(library, "expressions"), 0700))
 	for _, filename := range []string{"v1-laugh-short-01.opus", "v1-laugh-short-02.opus"} {
-		data, err := os.ReadFile(filepath.Join("../../data/female-sounds/expressions", filename))
+		data, err := os.ReadFile(filepath.Join("testdata", filename))
 		mustTest(t, err)
 		mustTest(t, os.WriteFile(filepath.Join(library, "expressions", filename), data, 0600))
 	}

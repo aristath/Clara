@@ -50,9 +50,9 @@ owners still authorize paths, choose unlink/tree removal and retain pending work
 `jsonvalue` owns ordered JavaScript values, numeric and boolean coercion,
 canonical encoding, UTF-16 operations and the existing ordinary-map codecs.
 Map encoding and ordered encoding remain
-separate contracts. `records` owns checksummed envelopes. Automation event and
-outbox behavior lives in `../automation-events`, outside filesystem storage.
+separate contracts. `records` owns checksummed envelopes.
 
-`npm run go:check` checks the filesystem boundary, then runs race tests and vet
-across the local modules. `node scripts/check-go-filesystem.mjs` runs only the
-boundary check. Tests may use native filesystem calls to construct faults.
+Run `go test -race ./...` and `go vet ./...` from this directory for package
+checks. Tests may use native filesystem calls to construct faults. The audio
+application vendors this module with its `scripts/update-vendor.sh`; these
+libraries remain authoritative here.

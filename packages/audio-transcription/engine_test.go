@@ -488,11 +488,19 @@ func TestOversizedDecodedAudioStopsBeforeInference(t *testing.T) {
 
 func testLimits(t *testing.T) Limits {
 	t.Helper()
-	config, err := LoadConfig("../../data/audio.json")
-	if err != nil {
-		t.Fatal(err)
+	// The documented safeguards (README): 1 GiB source/decoded audio, 64 MiB
+	// responses and pending PCM, 4 MiB CLI requests, 1 MiB diagnostics, 120 s
+	// metadata and 600 s probe timeouts. Tests own these values; they do not
+	// read a deployment config file.
+	return Limits{
+		MaxAudioBytes:          1 << 30,
+		MaxResponseBytes:       64 << 20,
+		MaxRequestBytes:        4 << 20,
+		MaxDiagnosticBytes:     1 << 20,
+		MetadataTimeoutSeconds: 120,
+		ProbeTimeoutSeconds:    600,
+		MaxPendingAudioBytes:   64 << 20,
 	}
-	return config.Limits
 }
 
 func TestAudioAndOptionsAboveOldLimitsUseOneRequest(t *testing.T) {
