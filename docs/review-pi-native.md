@@ -265,3 +265,67 @@ be the anti-native move.
 - Admin-controlled package tuning (presence count, recall, subconscious tools) is a single
   **global** value for all users, per `docs/settings-plan.md`; per-user files no longer pin
   those keys.
+
+---
+
+## Second pass (this session): what was implemented
+
+A follow-up review found the remaining over-engineering was mostly machinery
+crossing process boundaries that no longer exist, plus dead scaffolding. All of
+the following were implemented, tested with controlled providers, and pushed.
+
+1. **Static operations run on Pi's SDK directly.** `piRequest` no longer spawns
+   `pi --mode rpc` and round-trips `/pi-command` through `ui.notify`.
+   `pi-subconscious/src/native.js` calls `SessionManager`/`SettingsManager`/
+   `ModelRuntime`/`ModelRegistry` in the host process. The worker command
+   extension keeps only live-context operations (`tools`, `settings`,
+   `session.flush`). The SDK is now a runtime dependency (it was dev-only, which
+   would have broken production `--omit=dev` installs).
+2. **Standalone daemon removed** (product decision). The embedding application
+   owns the coordinator; `Client.ensure()` is a reachability check, the CLI keeps
+   inspection plus `stop`/`ack`. Detached spawn, `service.log` polling,
+   `serve/start/init/unregister`, the systemd example and `autoStart` are gone.
+3. **Heartbeat layer removed.** Foreground busy claims are event-driven (run
+   start/settle, compaction, shutdown); a crashed owner's claim is cleared by a
+   pid liveness check when background work next asks for admission.
+   `heartbeatMs`/`staleClientMs` config and the sweeper are gone.
+4. **Task admission unified on the coordinator socket.** The fake UI-dialog
+   tunnel (`ctx.ui.input('pi-task:enter:turn')` / `notify('pi-task:release:')`)
+   is replaced by `task.enter`/`task.release`, the same mechanism private
+   reflections use. A killed task Pi's held step is cleared by `task.cleanup`.
+   Task sessions are persisted host-side before Pi opens them.
+5. **Event-driven reflection pump.** The 25ms poll (cloning the whole store 40×
+   per second) is replaced by run-due-then-wait on a gate wake or the nearest
+   retry timer.
+6. **Presence writes lock in-process.** `flock` + a fresh Node worker per write
+   (and the management UI's copy) are replaced by `proper-lockfile` — the same
+   advisory lock Pi uses for settings/auth. Atomic publication and retained
+   pending-intent recovery are unchanged.
+7. **Small cleanups.** `sendMode` reads only the shared Pi setting the UI writes
+   (the unreachable `config.sendMode` fallback is gone); settings reload checks
+   private busy state on the host-owned coordinators directly; the unused
+   package-level private tool default and `additionalExtensionPaths` are removed;
+   the songya README's unimplemented task settings-override section is removed.
+8. **Version alignment.** All devDependency pins moved 1.5.2 → 1.6.0, the
+   installed production Pi; every suite passes against it.
+9. **Retained Go packages.** `packages/{storage,sounds,audio-transcription}` are
+   authoritative here and vendored by the audio app (`scripts/update-vendor.sh`).
+   Their READMEs now name the real consumer and build commands; their tests are
+   self-contained (fixtures restored to `testdata`, documented limit constants)
+   so `go test ./...` passes in this checkout.
+
+### Verified, kept as-is
+
+- Chat receipts, delete recovery, the Gate concept, the `Files` guard, songya's
+  Go helper, and the web UI's native `queue_update` display are deliberate and
+  native-aligned; unchanged.
+- `apps/clara-app` (Android) is live (APK download + pairing endpoints).
+- `integrations/evolution` is consumed by an external MCP configuration; left in
+  place.
+
+### Known pre-existing test issues (not introduced here)
+
+- `clara-chat` "larger root fonts" browser test fails on the clean baseline: the
+  usage popup's rem-based fixed positioning overflows at large root fonts.
+- `clara-chat` "independent Pi chats" is load-sensitive (passes in isolation,
+  intermittently fails under full-suite load) on the clean baseline.

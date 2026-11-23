@@ -7,8 +7,9 @@ startup, extensions, tools, model requests, sessions, compaction and retries.
 ## Run
 
 Install Pi once and ensure `pi` is on the service and SSH login PATH. Clara
-launches that executable with `--mode rpc`; it does not embed or install an
-agent runtime. Development-only Pi dependencies support controlled local tests.
+launches that executable with `--mode rpc` for chat and task workers; static
+session and configuration operations run directly on Pi's own SDK classes in
+the Clara process (a runtime dependency). Clara does not embed an agent loop.
 
 ```sh
 git clone --recurse-submodules <repository-url> clara
