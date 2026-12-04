@@ -130,6 +130,11 @@ Listening pauses during browser speech playback to avoid transcribing Clara's vo
 `todoApp` supplies the standalone task service's address and configuration.
 Each user's native MCP connection carries that user's task-service credential.
 
+The Desktop link in the chat header opens the host's GNOME desktop in the
+browser. The `desktop` configuration supplies the loopback bridge's address
+and shared token; `scripts/configure-desktop.py` provisions headless RDP and
+the `guacd` gateway, and `docs/desktop.md` documents the access model.
+
 ## Development and deployment
 
 Develop and test on the workstation. Tests use controlled providers and never

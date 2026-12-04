@@ -1,0 +1,13 @@
+[Unit]
+Description=Clara desktop bridge (loopback only)
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.clara/desktop/bridge-token
+ExecStart=%h/.local/bin/clara-desktop-bridge -listen 127.0.0.1:3771 -token ${DESKTOP_BRIDGE_TOKEN}
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

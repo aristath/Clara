@@ -9,6 +9,7 @@ import { Profiles, expand } from './profiles.js';
 import { createTasks } from './tasks.js';
 import { MediaLibrary } from './media-library.js';
 import { Settings } from './settings.js';
+import { createDesktop } from './desktop.js';
 import { sharedDirectory } from './preferences.js';
 import { createServer } from 'node:http';
 import QRCode from 'qrcode';
@@ -51,6 +52,7 @@ export async function createClara(input, dependencies = {}) {
   catch (error) { console.error(`Scheduled tasks could not start: ${error.message}. Frontend chats remain available.`); }
   let app;
   const identity = request => accounts.authenticate(cookieToken(request));
+  const desktop = createDesktop(config, identity);
   async function requireIdentity(request) {
     const active = await identity(request);
     if (!active) throw problem(401, 'Sign in to Clara.');
@@ -236,6 +238,7 @@ export async function createClara(input, dependencies = {}) {
       if (path.startsWith('/inner-life/presence') && config.modules?.presence?.enabled !== true) {
         json(response, 409, { error: 'The presence module is disabled in Clara configuration.' }); return true;
       }
+      if (path === '/api/desktop' && method === 'GET') { json(response, 200, await desktop.available(active.user)); return true; }
       if (path === '/api/auth/logout' && method === 'POST') {
         await accounts.logout(active);
         response.setHeader('Set-Cookie', sessionCookie(request, ''));
@@ -287,6 +290,7 @@ export async function createClara(input, dependencies = {}) {
     allowCrossOriginRequest: request => request.method === 'POST' && request.url.split('?')[0] === '/api/mobile/session' &&
       (!request.headers.origin || request.headers.origin === 'null' || request.headers.origin === config.publicUrl),
     authorizeConnection: async request => !!await identity(request),
+    handleUpgrade: desktop.handleUpgrade,
     resolveContext: async request => {
       const { user } = await requireIdentity(request);
       return userContext(user);

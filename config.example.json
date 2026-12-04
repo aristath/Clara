@@ -42,6 +42,10 @@
     "enabled": true,
     "tickMs": 30000
   },
+  "desktop": {
+    "bridgeUrl": "http://127.0.0.1:3771",
+    "token": "the token the desktop bridge was started with"
+  },
   "piDefaultsDir": "~/.config/clara/pi-defaults",
   "packages": [],
   "regularPackages": [
