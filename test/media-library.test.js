@@ -21,6 +21,7 @@ async function fixture(t) {
     else if(req.url==='/api/jobs'&&req.method==='POST'){jobs.push({id:body.requestId,status:'queued',progress:0,promptPreview:body.prompt});res.end(JSON.stringify(jobs.at(-1)));}
     else if(req.url.endsWith('/variation'))res.end('{"id":"new-render","status":"queued"}');
     else if(req.url.endsWith('/reference'))res.end('{"id":"published"}');
+    else if(req.method==='DELETE'&&req.url==='/api/jobs/stale'){res.statusCode=404;res.end('{"error":"Job not found"}');}
     else if(req.method==='DELETE')res.end('{"removed":true}');
     else {res.statusCode=404;res.end('{"error":"Unknown controlled endpoint"}');}
   });
@@ -144,4 +145,17 @@ test('preview arrows cross pages and Space plays, loops and pauses video without
   assert.equal(await page.locator('#preview-title').textContent(),'clip.webm');
   assert.equal(await page.locator('#preview-content video').evaluate(video=>video.paused),true);
   assert.deepEqual(errors,[]);
+});
+
+test('a published file whose job record is gone still deletes', async t => {
+  const {base,workspace,api}=await fixture(t);
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=black:s=16x16:r=1','-frames:v','1','-y',join(workspace,'media','stale.png')]);
+  await writeFile(join(workspace,'media','stale.meta.json'),JSON.stringify({id:'stale',status:'succeeded',output:{name:'stale.png'}}));
+  const listed=await api('/api/media');
+  const row=listed.value.items.find(item=>item.filename==='stale.png');
+  assert.ok(row,'the orphaned output should be listed');
+  const removed=await api('/api/media/'+row.id,'DELETE');
+  assert.equal(removed.response.status,200,removed.value.error);
+  await assert.rejects(stat(join(workspace,'media','stale.png')),/ENOENT/);
+  assert.equal((await api('/api/media')).value.items.some(item=>item.filename==='stale.png'),false);
 });

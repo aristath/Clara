@@ -116,15 +116,20 @@ export class MediaLibrary {
       return this.detail(user, id);
     });
   }
+  async dropJob(user, jobId) {
+    try { await this.service(user, 'jobs/' + encodeURIComponent(jobId), { method:'DELETE' }); return false; }
+    catch (e) { if (e.status !== 404) throw e; return true; }
+  }
+
   async remove(user, id) {
     return this.write(async () => {
       let result;
       try { result = await this.record(user, id); } catch (e) { if (e.status === 404) return; throw e; }
       const { row, files, labels } = result;
-      if (row.jobId) await this.service(user, 'jobs/' + encodeURIComponent(row.jobId), { method:'DELETE' });
-      else {
-        await unlink(await files.path(row.disk));
-      }
+      // When the job record exists the workbench removes its own published file; when the
+      // record is gone it removes nothing, so the file on disk is ours to unlink.
+      const orphaned = row.jobId ? await this.dropJob(user, row.jobId) : false;
+      if (!row.jobId || orphaned) await unlink(await files.path(row.disk));
       if (labels[id]) { delete labels[id]; await files.write('media-library.json', JSON.stringify(labels, null, 2) + '\n'); }
     });
   }
