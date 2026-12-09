@@ -1,5 +1,8 @@
+import Masonry from 'masonry-layout';
+import imagesLoaded from 'imagesloaded';
 const $ = id => document.getElementById(id);
-let user, rows = [], total = 0, page = 1, current, version = 0, pendingDelete = [], capabilities, referenceRows = [], submitting = false, requestId;
+let perPage = 60;
+let user, rows = [], total = 0, page = 1, current, version = 0, pendingDelete = [], capabilities, referenceRows = [], submitting = false, requestId, loading = false;
 const selected = new Map();
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c/4).toString(16));
 let regeneration, navigating = false;
@@ -25,37 +28,63 @@ function selection() {
   $('select-page').checked=!!rows.length && n===rows.length;
   $('select-page').indeterminate=n>0 && n<rows.length;
 }
-function render() {
-  const grid=$('library-grid'); grid.replaceChildren();
-  for (const row of rows) {
-    const card=node('article',undefined,'asset-card'), preview=action('',()=>openPreview(row.id),'asset-preview'); preview.setAttribute('aria-label','Preview '+row.filename);
-    if(row.kind==='image') { const image=node('img'); image.src=row.url; image.alt=row.filename; image.loading='lazy'; preview.append(image); }
-    else if(row.kind==='video') { const video=node('video'); video.src=row.url+'#t=0.1'; video.preload='metadata'; video.muted=true; preview.append(video); }
-    else preview.append(node('span',row.kind==='audio'?'♫':'File'));
-    const bottom=node('div',undefined,'asset-bottom'), label=node('label',undefined,'asset-select'), check=node('input'); check.type='checkbox'; check.checked=selected.has(row.id); check.setAttribute('aria-label','Select '+row.filename);
-    check.onchange=()=>{ if(check.checked) selected.set(row.id,row); else selected.delete(row.id); selection(); };
-    label.append(check,node('span',formatSize(row.sizeBytes))); bottom.append(label, action('⋮',()=>openPreview(row.id)));
-    card.append(preview,node('p',row.filename,'asset-name'),node('p',`${row.source==='generated'?'Tool output':'Uploaded'} · ${new Date(row.createdAt).toLocaleDateString()}`,'asset-info'),bottom); grid.append(card);
-  }
-  $('count').textContent=`${total} ${total===1?'file':'files'} · ${formatSize(window.librarySize ?? 0)}`;
-  $('empty').hidden=!!rows.length; $('page').textContent=`Page ${page} of ${Math.max(1,Math.ceil(total/48))}`;
-  $('previous').disabled=page<=1; $('next').disabled=page*48>=total; selection();
+// Layout is masonry-layout's, and imagesLoaded re-lays-out as every image decodes.
+// The hand-rolled grid-row spans this replaced measured cards before their media had
+// a height, which is where the stacked pages came from.
+const grid = $('library-grid'), sizer = grid.querySelector('.grid-sizer');
+const masonry = new Masonry(grid, { itemSelector: '.asset-card', columnWidth: '.grid-sizer', percentPosition: true });
+// Layout runs once immediately, then again every time a card's images arrive — masonry
+// measures what is on screen, and a lazy image has no height until it decodes.
+function layout(cards) {
+  masonry.reloadItems(); masonry.layout();
+  for (const card of cards) imagesLoaded(card, () => masonry.layout());
 }
-async function load() {
-  const v=++version; $('library-grid').setAttribute('aria-busy','true');
-  const query=new URLSearchParams({search:$('search').value,kind:$('kind').value,source:$('source').value,offset:String((page-1)*48)});
+function cardFor(row) {
+  const card=node('article',undefined,'asset-card'), preview=action('',()=>openPreview(row.id),'asset-preview'); preview.setAttribute('aria-label','Preview '+row.filename);
+  if(row.kind==='image') { const image=node('img'); image.src=row.url; image.alt=row.filename; image.loading='lazy'; preview.append(image); }
+  else if(row.kind==='video') { const video=node('video'); video.src=row.url+'#t=0.1'; video.preload='metadata'; video.muted=true; preview.append(video); }
+  else preview.append(node('span',row.kind==='audio'?'♫':'File'));
+  const bottom=node('div',undefined,'asset-bottom'), label=node('label',undefined,'asset-select'), check=node('input'); check.type='checkbox'; check.checked=selected.has(row.id); check.setAttribute('aria-label','Select '+row.filename);
+  check.onchange=()=>{ if(check.checked) selected.set(row.id,row); else selected.delete(row.id); selection(); };
+  label.append(check,node('span',formatSize(row.sizeBytes))); bottom.append(label, action('⋮',()=>openPreview(row.id)));
+  card.append(preview,node('p',row.filename,'asset-name'),node('p',`${row.source==='generated'?'Tool output':'Uploaded'} · ${new Date(row.createdAt).toLocaleDateString()}`,'asset-info'),bottom);
+  return card;
+}
+function render({ append = false } = {}) {
+  // The sizer is what masonry measures a column from, so a reset keeps it.
+  if(!append) grid.replaceChildren(sizer);
+  const added = rows.slice(grid.querySelectorAll('.asset-card').length).map(row => cardFor(row));
+  grid.append(...added);
+  layout(added);
+  $('count').textContent=`${total} ${total===1?'file':'files'} · ${formatSize(window.librarySize ?? 0)}`;
+  $('empty').hidden=!!rows.length; $('page').textContent=total>rows.length?`${rows.length} of ${total} loaded · scroll for more`:`${rows.length} ${rows.length===1?'file':'files'} loaded`; selection();
+}
+// Endless: the strip under the grid is the sentinel, and reaching it loads the next page
+// and appends it, so the list grows downward instead of being replaced.
+const more=$('more');
+new IntersectionObserver(entries=>{ if(entries.some(entry=>entry.isIntersecting))void load(true); },{rootMargin:'600px'}).observe(more);
+async function load(append=false) {
+  if(loading||(append&&page*perPage>=total))return;
+  loading=true; const v=++version; $('library-grid').setAttribute('aria-busy','true');
+  const query=new URLSearchParams({search:$('search').value,kind:$('kind').value,source:$('source').value,offset:String(append?page*perPage:0)});
   try {
     const result=await api('/api/media?'+query); if(v!==version)return;
-    rows=result.items;total=result.total;window.librarySize=result.sizeBytes;
-    if(page>1 && (page-1)*48>=total){page=Math.max(1,Math.ceil(total/48));return load();}
-    $('error').textContent=result.warnings?.join('\n') ?? ''; render();
-  } catch(e){if(v===version)error('error',e);} finally{if(v===version)$('library-grid').setAttribute('aria-busy','false');}
+    total=result.total;window.librarySize=result.sizeBytes; if(result.limit)perPage=result.limit;
+    rows=append?[...rows,...result.items]:result.items; page=append?page+1:1;
+    $('error').textContent=result.warnings?.join('\n') ?? ''; render({append});
+  } catch(e){if(v===version)error('error',e);} finally{loading=false;if(v===version){$('library-grid').setAttribute('aria-busy','false');await armSentinel();}}
+// A page is only opened when what is already loaded has its true height: before the last media
+// resolves the feed is short enough to put the sentinel on screen and would keep eating pages.
+async function armSentinel(){const last=grid.lastElementChild;
+  if(last)await new Promise(resolve=>{imagesLoaded(last,resolve);setTimeout(resolve,3000);});
+  more.hidden=page*perPage>=total;}
 }
+// Deleting or editing acts on a row that is already on screen, so the loaded depth stays.
+async function reloadLoaded(){const pages=page;await load();for(let i=1;i<pages;i++)await load(true);}
 let searchTimer;
 $('search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(filters,250);};
-function filters(){page=1;selected.clear();void load();}
+function filters(){selected.clear();void load();}
 $('kind').onchange=filters;$('source').onchange=filters;
-$('previous').onclick=()=>{page--;void load();};$('next').onclick=()=>{page++;void load();};
 $('refresh').onclick=()=>{void load();void jobs();};
 document.querySelector('.library-menu').addEventListener('click',event=>{if(event.target.closest('button'))event.currentTarget.open=false;});
 $('select-page').onchange=()=>{for(const row of rows){if($('select-page').checked)selected.set(row.id,row);else selected.delete(row.id);}render();};
@@ -74,14 +103,15 @@ async function openPreview(id){
   $('request-details').hidden=!row.request;$('request-details').open=false;$('request-json').textContent=row.request?JSON.stringify(row.request,null,2):'';
   $('download').href=row.url+'&download=1';$('download').download=row.filename;
   $('regenerate').hidden=!row.canRegenerate;$('animate').hidden=row.kind!=='image';
-  const index=rows.findIndex(r=>r.id===id);$('preview-prev').disabled=index<=0&&page===1;$('preview-next').disabled=index<0||index+1>=rows.length&&page*48>=total;
+  const index=rows.findIndex(r=>r.id===id);$('preview-prev').disabled=index<=0;$('preview-next').disabled=index<0||index+1>=rows.length&&page*perPage>=total;
   if(!$('preview').open)$('preview').showModal();
 }
 async function navigate(direction){
   if(navigating)return;navigating=true;
   try{
   let index=rows.findIndex(r=>r.id===current.id)+direction;
-  if(index<0){page--;await load();index=rows.length-1;}else if(index>=rows.length){page++;await load();index=0;}
+  // Walking past the end pulls the next page in, then lands on the same neighbour.
+  if(index>=rows.length&&page*perPage<total){await load(true);index=rows.findIndex(r=>r.id===current.id)+direction;}
   if(rows[index])await openPreview(rows[index].id);
   }finally{navigating=false;}
 }
@@ -104,7 +134,7 @@ $('edit').onclick=()=>{
 $('edit-form').onsubmit=async event=>{
   event.preventDefault();const button=event.submitter;button.disabled=true;
   try{const form=$('edit-form').elements;const value={filename:form.filename.value,description:form.description.value,people:form.people.value.split(','),tags:form.tags.value.split(',')};
-    await send('/api/media/'+current.id,'PATCH',value);close('edit-dialog');await openPreview(current.id);await load();
+    await send('/api/media/'+current.id,'PATCH',value);close('edit-dialog');await openPreview(current.id);await reloadLoaded();
   }catch(e){error('edit-error',e);}finally{button.disabled=false;}
 };
 function confirmDelete(targets){pendingDelete=targets;$('delete-targets').replaceChildren(...targets.map(r=>node('li',r.filename)));$('delete-error').textContent='';$('delete-dialog').showModal();}
@@ -112,7 +142,7 @@ $('delete').onclick=()=>confirmDelete([current]);$('delete-selected').onclick=()
 $('confirm-delete').onclick=async()=>{
   const button=$('confirm-delete');button.disabled=true;const failed=[];let count=0;
   for(const row of pendingDelete)try{await send('/api/media/'+row.id,'DELETE');selected.delete(row.id);count++;if(current?.id===row.id)close('preview');}catch(e){failed.push({row,error:e.message});}
-  await load();button.disabled=false;$('notice').textContent=`Deleted ${count} ${count===1?'file':'files'}.`;
+  await reloadLoaded();button.disabled=false;$('notice').textContent=`Deleted ${count} ${count===1?'file':'files'}.`;
   if(failed.length){pendingDelete=failed.map(f=>f.row);$('delete-targets').replaceChildren(...pendingDelete.map(r=>node('li',r.filename)));$('delete-error').textContent=failed.map(f=>`${f.row.filename}: ${f.error}`).join('\n');}else close('delete-dialog');
 };
 $('upload').onclick=()=>$('file-picker').click();
@@ -126,7 +156,7 @@ let jobSignature;
 async function jobs(){
   if(document.hidden||!user)return;
   try{const result=await api('/api/media/generator/jobs');const previous=window.mediaJobs??new Map();for(const job of result.items){if(previous.has(job.id)&&previous.get(job.id)!==job.status&&['failed','cancelled','succeeded'].includes(job.status))$('notice').textContent=job.status==='failed'?`Creation failed: ${job.error||job.message}`:job.status==='succeeded'?'Media created.':'Creation cancelled.';}window.mediaJobs=new Map(result.items.map(j=>[j.id,j.status]));const active=result.items.filter(j=>!['succeeded','failed','cancelled','rejected','deleted'].includes(j.status));
-    const signature=JSON.stringify(result.items.map(j=>[j.id,j.status]));if(jobSignature!==undefined&&signature!==jobSignature)await load();jobSignature=signature;
+    const signature=JSON.stringify(result.items.map(j=>[j.id,j.status]));if(jobSignature!==undefined&&signature!==jobSignature)await reloadLoaded();jobSignature=signature;
     $('jobs').replaceChildren();$('creations').hidden=!active.length;
     for(const job of active){const line=node('div',undefined,'job');line.append(node('span',`${job.label||job.promptPreview||job.id}: ${job.message||job.status} (${Math.round(job.progress*100)}%)`),action('Cancel',async()=>{await send('/api/media/generator/jobs/'+job.id+'/cancel','POST');await jobs();}));$('jobs').append(line);}
   }catch(e){if($('create-dialog').open)error('create-error',e);}
@@ -190,5 +220,5 @@ $('create-form').onsubmit=async event=>{
     await send('/api/media/generator/jobs','POST',request);requestId=undefined;close('create-dialog');$('notice').textContent='Creation queued. You can keep browsing.';await jobs();
   }catch(e){error('create-error',e);}finally{submitting=false;$('submit-creation').disabled=false;}
 };
-async function init(){try{const auth=await api('/api/auth/status');if(!auth.user){location.replace('/login');return;}user=auth.user;await load();void jobs();setInterval(()=>void jobs(),4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){void load();void jobs();}});}catch(e){error('error',e);}}
+async function init(){try{const auth=await api('/api/auth/status');if(!auth.user){location.replace('/login');return;}user=auth.user;await load();void jobs();setInterval(()=>void jobs(),4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){void reloadLoaded();void jobs();}});}catch(e){error('error',e);}}
 void init();

@@ -110,6 +110,7 @@ export async function createClara(input, dependencies = {}) {
     ['/account.css', ['account.css', 'text/css']], ['/auth.js', ['auth.js', 'text/javascript']],
     ['/account.js', ['account.js', 'text/javascript']], ['/identity.js', ['identity.js', 'text/javascript']],
     ['/media-library.css', ['media-library.css', 'text/css']], ['/media-library.js', ['media-library.js', 'text/javascript']],
+    ['/media-library.bundle.js', ['media-library.bundle.js', 'text/javascript']],
     ['/settings.js',['settings.js','text/javascript']], ['/settings.css',['settings.css','text/css']],
     ['/editor.js',['editor.js','text/javascript']],
     ['/voice.js',['voice.js','text/javascript']],

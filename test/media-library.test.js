@@ -85,13 +85,13 @@ test('published Workbench outputs are read in place and generation stays owner s
 
 test('the media page previews, edits, uploads, queues and deletes without inference', {timeout:25000},async t=>{
   const {base,owner,calls}=await fixture(t);
-  const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+  const browser=await chromium.launch({executablePath:(process.env.CHROME_PATH||'/usr/bin/google-chrome'),headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
   const context=await browser.newContext({viewport:{width:390,height:844}});
   const [name,value]=owner.split('=');await context.addCookies([{name,value,url:base}]);
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'/media');await page.getByText('No files match these filters.').waitFor();
   await page.locator('#file-picker').setInputFiles({name:'example.txt',mimeType:'text/plain',buffer:Buffer.from('Example text')});
-  await page.getByText('example.txt',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Preview example.txt'}).waitFor();
   await page.getByRole('button',{name:'Preview example.txt'}).click();await page.getByText('Example text',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Edit details',exact:true}).click();await page.getByLabel('Description',{exact:true}).fill('Edited from the library');
   await page.getByRole('button',{name:'Save details'}).click();await page.getByText('Edited from the library',{exact:true}).waitFor();
@@ -108,10 +108,10 @@ test('the media page previews, edits, uploads, queues and deletes without infere
 
 test('preview arrows cross pages and Space plays, loops and pauses video without affecting editors', {timeout:15000},async t=>{
   const {base,owner,workspace,api}=await fixture(t);
-  await Promise.all(Array.from({length:49},(_,i)=>writeFile(join(workspace,'media',`note-${i}.txt`),'Note '+i)));
+  await Promise.all(Array.from({length:61},(_,i)=>writeFile(join(workspace,'media',`note-${i}.txt`),'Note '+i)));
   execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=black:s=16x16:r=5','-t','0.4','-c:v','libvpx','-threads','1',join(workspace,'media','clip.webm')]);
-  const items=[...(await api('/api/media')).value.items,...(await api('/api/media?offset=48')).value.items];
-  const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+  const items=[...(await api('/api/media')).value.items,...(await api('/api/media?offset=60')).value.items];
+  const browser=await chromium.launch({executablePath:(process.env.CHROME_PATH||'/usr/bin/google-chrome'),headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
   const context=await browser.newContext();const [name,value]=owner.split('=');await context.addCookies([{name,value,url:base}]);
   const page=await context.newPage();page.setDefaultTimeout(3000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'/media');
@@ -121,13 +121,14 @@ test('preview arrows cross pages and Space plays, loops and pauses video without
   await page.keyboard.press('ArrowRight');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[1].filename);
   await page.keyboard.press('ArrowLeft');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[0].filename);
   await page.getByRole('button',{name:'Close preview'}).click();
-  await page.getByRole('button',{name:'Preview '+items[47].filename,exact:true}).click();
+  await page.getByRole('button',{name:'Preview '+items[59].filename,exact:true}).click();
   await page.getByRole('dialog').waitFor();
-  await page.keyboard.press('ArrowRight');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[48].filename);
-  await page.keyboard.press('ArrowRight');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[49].filename);
-  await page.keyboard.press('ArrowRight');assert.equal(await page.locator('#preview-title').textContent(),items[49].filename);
-  await page.keyboard.press('ArrowLeft');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[48].filename);
-  await page.keyboard.press('ArrowLeft');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[47].filename);
+  // Crossing the end loads the next page instead of a page break.
+  await page.keyboard.press('ArrowRight');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[60].filename);
+  await page.keyboard.press('ArrowRight');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[61].filename);
+  await page.keyboard.press('ArrowRight');assert.equal(await page.locator('#preview-title').textContent(),items[61].filename);
+  await page.keyboard.press('ArrowLeft');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[60].filename);
+  await page.keyboard.press('ArrowLeft');await page.waitForFunction(name=>document.querySelector('#preview-title').textContent===name,items[59].filename);
   await page.getByRole('button',{name:'Close preview'}).click();
   await page.getByRole('button',{name:'Preview clip.webm',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#preview-content video')?.readyState>=2);

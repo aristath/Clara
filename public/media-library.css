@@ -79,13 +79,17 @@ header {
 }
 
 .library-selection,
-.actions,
-.pagination {
+.actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .5rem;
   margin: 1rem 0;
+}
+
+/* The scroll sentinel: reachable, invisible, and only present while pages remain. */
+#more {
+  height: 1px;
 }
 
 .library-selection {
@@ -107,37 +111,102 @@ input {
   }
 }
 
+/* Masonry keeps the list order: fine grid rows, and every card spans exactly the rows its
+   own height needs, so nothing is cropped and nothing is stacked down a column. */
+/* masonry-layout positions the cards; the sizer tells it how wide one column is,
+   and the cards take that same width, so the tiles touch with no gap. */
 .library-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
-  gap: 1rem;
+  position: relative;
+}
+
+.grid-sizer,
+.asset-card {
+  width: 25%;
+}
+
+@media (max-width: 1099px) {
+  .grid-sizer, .asset-card { width: 33.333%; }
+}
+
+@media (max-width: 799px) {
+  .grid-sizer, .asset-card { width: 50%; }
+}
+
+@media (max-width: 519px) {
+  .grid-sizer, .asset-card { width: 100%; }
 }
 
 .asset-card {
-  border: 1px solid var(--line);
-  padding: .75rem;
+  border: none;
+  padding: 2px;
+  margin: 0;
+
+  .asset-bottom {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 100%;
+    padding: 2px;
+    background: #000;
+    display: none;
+  }
+
+  &:hover,
+  &:focus,
+  &:active {
+    .asset-bottom {
+      display: flex;
+    }
+  }
+
   min-width: 0;
 }
 
 .asset-preview {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 100%;
   padding: 0;
-  aspect-ratio: 16/10;
-  overflow: hidden;
+  border: none;
+  border-radius: 0;
   background: #151515;
 
   & img,
   & video {
+    display: block;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
+    height: auto;
+  }
+
+  /* Video geometry arrives with its metadata; hold a floor so the column does not jump. */
+  & video {
+    min-height: 10rem;
+  }
+
+  /* Audio and plain files have no picture: give the tile a body. */
+  &:has(> span) {
+    display: grid;
+    place-items: center;
+    min-height: 10rem;
   }
 
   & span {
     font-size: 2rem;
   }
+}
+
+/* The card is the picture. Filename and provenance belong to the preview. */
+/* A selected file is marked by its own card, not by a tick nobody can see at a glance. */
+.asset-card:has(.asset-select input:checked) {
+  background: #fff;
+
+  & .asset-preview {
+    opacity: .7;
+  }
+}
+
+.asset-card .asset-name,
+.asset-card .asset-info {
+  display: none;
 }
 
 .asset-name {

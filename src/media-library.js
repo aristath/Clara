@@ -23,6 +23,8 @@ export function generatorRequest(resolved) {
     ...(resolved.startFrame ? { startFrame:generatorRequest(resolved.startFrame) } : {}) };
 }
 
+export const PER_PAGE = 60;
+
 export class MediaLibrary {
   write = serial();
   constructor(profiles, ensureContext) { this.profiles = profiles; this.ensureContext = ensureContext; }
@@ -181,8 +183,9 @@ export class MediaLibrary {
       let { rows, warnings } = await this.records(user);
       const search = (url.searchParams.get('search') ?? '').toLowerCase(), type = url.searchParams.get('kind'), source = url.searchParams.get('source');
       rows = rows.filter(r => (!type || type === 'all' || r.kind === type) && (!source || source === 'all' || r.source === source) && (!search || [r.filename,r.description,...r.people,...r.tags].join(' ').toLowerCase().includes(search)));
-      const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0), limit = 48;
-      json(response, 200, { items:rows.slice(offset,offset+limit).map(summary), total:rows.length, sizeBytes:rows.reduce((n,r) => n + r.sizeBytes,0), warnings }); return true;
+      const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+      // The page size travels with the payload, so the endless feed cannot drift from the server.
+      json(response, 200, { items:rows.slice(offset,offset+PER_PAGE).map(summary), total:rows.length, sizeBytes:rows.reduce((n,r) => n + r.sizeBytes,0), warnings, limit:PER_PAGE }); return true;
     }
     if (path === '/api/media/upload' && method === 'POST') { json(response,201,await this.upload(request,user,url.searchParams.get('name'))); return true; }
     const generator = path.match(/^\/api\/media\/generator\/(capabilities|catalog\/characters|jobs(?:\/[a-zA-Z0-9_-]+(?:\/(?:cancel|variation))?)?)$/);

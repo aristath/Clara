@@ -9,17 +9,19 @@
   "scripts": {
     "start": "node src/main.js",
     "test": "node --test test/*.test.js",
-    "build": "esbuild ui/editor.js --bundle --format=esm --minify --outfile=public/editor.js && npm --prefix apps/clara-chat run build && npm --prefix packages/pi-session-archive run build && npm --prefix packages/pi-songya run build"
+    "build": "esbuild ui/editor.js --bundle --format=esm --minify --outfile=public/editor.js && esbuild public/media-library.js --bundle --format=esm --minify --outfile=public/media-library.bundle.js && npm --prefix apps/clara-chat run build && npm --prefix packages/pi-session-archive run build && npm --prefix packages/pi-songya run build"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "6.2.5",
     "@codemirror/lang-json": "6.0.2",
     "@codemirror/lang-markdown": "6.5.2",
-    "@earendil-works/pi-coding-agent": "1.6.0",
     "@earendil-works/pi-ai": "1.6.0",
+    "@earendil-works/pi-coding-agent": "1.6.0",
     "clara-chat": "file:apps/clara-chat",
-    "pi-scratchpad": "file:packages/pi-scratchpad",
     "codemirror": "6.0.2",
+    "imagesloaded": "^5.0.0",
+    "masonry-layout": "^4.2.2",
+    "pi-scratchpad": "file:packages/pi-scratchpad",
     "qrcode": "1.5.4",
     "ws": "8.23.0",
     "yaml": "2.9.1"
