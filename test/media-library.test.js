@@ -151,7 +151,10 @@ test('a published file whose job record is gone still deletes', async t => {
   const {base,workspace,api}=await fixture(t);
   execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=black:s=16x16:r=1','-frames:v','1','-y',join(workspace,'media','stale.png')]);
   await writeFile(join(workspace,'media','stale.meta.json'),JSON.stringify({id:'stale',status:'succeeded',output:{name:'stale.png'}}));
+  await writeFile(join(workspace,'media','stale.meta.json'),JSON.stringify({id:'stale',status:'succeeded',output:{name:'stale.png'}}));
+  await writeFile(join(workspace,'media','notes.json'),JSON.stringify({text:'a request dump'}));
   const listed=await api('/api/media');
+  assert.equal(listed.value.items.some(item=>item.filename==='notes.json'),false,'a json sidecar is not media');
   const row=listed.value.items.find(item=>item.filename==='stale.png');
   assert.ok(row,'the orphaned output should be listed');
   const removed=await api('/api/media/'+row.id,'DELETE');

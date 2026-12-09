@@ -76,7 +76,9 @@ export class MediaLibrary {
         await add(join('media',meta.output.name),meta,meta.id);
       } catch (e) { warnings.push(`Could not read ${entry.name}: ${e.message}`); }
     }
-    for (const entry of entries) if (entry.isFile() && !entry.name.startsWith('.') && !entry.name.endsWith('.meta.json') && !covered.has(entry.name)) {
+    // A .json in the media folder is a sidecar of the media next to it — a workbench record,
+    // a generation request dump, a speech request — not a file you keep in a library.
+    for (const entry of entries) if (entry.isFile() && !entry.name.startsWith('.') && !entry.name.endsWith('.json') && !covered.has(entry.name)) {
       await add(join('media', entry.name));
     }
     async function uploads(folder, depth = 0) {
